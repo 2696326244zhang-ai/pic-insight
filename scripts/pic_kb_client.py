@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -20,12 +21,57 @@ CATEGORIES = [
     ("compute_interconnect", "光计算、光互连与封装"),
 ]
 
+# Integrated photonics domain synonym groups for automatic FTS5 query expansion.
+# Every alias in a group is treated as equivalent when expanding user queries.
+PIC_SYNONYM_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("TFLN", "LNOI", "lithium niobate", "LiNbO3"),
+    ("TFLT", "lithium tantalate", "LiTaO3"),
+    ("SiN", "Si3N4", "silicon nitride"),
+    ("SOI", "silicon-on-insulator", "silicon photonics"),
+    ("MRR", "microring", "micro-ring"),
+    ("DFB", "distributed feedback"),
+    ("MZM", "Mach-Zehnder", "MZI"),
+    ("PIC", "photonic integrated circuit"),
+    ("III-V", "InP", "GaAs"),
+    ("EO", "electro-optic", "Pockels"),
+    ("TO", "thermo-optic"),
+    ("DBR", "Bragg grating"),
+    ("AWG", "arrayed waveguide grating"),
+    ("SWG", "subwavelength grating"),
+    ("OPA", "optical phased array"),
+)
+
+# Pre-build normalized lookup table: lowercase phrase/token -> full synonym tuple
+_SYNONYM_LOOKUP: dict[str, tuple[str, ...]] = {}
+_MULTIWORD_KEYS: list[tuple[tuple[str, ...], tuple[str, ...]]] = []
+
+for _grp in PIC_SYNONYM_GROUPS:
+    for _term in _grp:
+        _norm = " ".join(_term.lower().split())
+        _SYNONYM_LOOKUP[_norm] = _grp
+        _parts = tuple(_norm.split())
+        if len(_parts) > 1:
+            _MULTIWORD_KEYS.append((_parts, _grp))
+# Longest multi-word phrases matched first
+_MULTIWORD_KEYS.sort(key=lambda item: -len(item[0]))
+
+_FTS_OPERATORS = {"AND", "OR", "NOT"}
+_QUERY_TOKEN_RE = re.compile(r'"([^"]+)"|(\S+)')
+
+
+def _word_match(text: str | None, term: str) -> int:
+    """Case-insensitive whole-token/phrase match so short PIC acronyms (SiN, EO, TO, PIC) avoid substring noise."""
+    if not text or not term:
+        return 0
+    return 1 if re.search(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", text, re.I) else 0
+
 
 def _connect(db_path: Path) -> sqlite3.Connection:
     if not db_path.exists():
         raise FileNotFoundError(f"Database not found: {db_path}. Run init_db.py first.")
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
+    conn.create_function("word_match", 2, _word_match)
     return conn
 
 
@@ -100,9 +146,144 @@ def get_stats(conn: sqlite3.Connection) -> dict:
     }
 
 
-def _safe_fts_query(raw_q: str) -> str:
-    tokens = [t.strip().strip('"') for t in raw_q.split() if t.strip()]
-    return " ".join(f'"{t}"' for t in tokens) if tokens else ""
+def _quote_fts_term(term: str) -> str:
+    """Safely wrap a literal term or phrase for SQLite FTS5 (protects hyphens and spaces)."""
+    cleaned = term.replace('"', "").strip()
+    return f'"{cleaned}"' if cleaned else ""
+
+
+def _tokenize_raw_query(raw_q: str) -> list[tuple[str, bool]]:
+    """Return list of (token_text, was_quoted) preserving user-quoted phrases."""
+    tokens: list[tuple[str, bool]] = []
+    for m in _QUERY_TOKEN_RE.finditer(raw_q.strip()):
+        quoted, bare = m.group(1), m.group(2)
+        if quoted is not None:
+            t = " ".join(quoted.split())
+            if t:
+                tokens.append((t, True))
+        elif bare is not None:
+            t = bare.strip()
+            if t:
+                tokens.append((t, False))
+    return tokens
+
+
+def _parse_query_units(raw_q: str, expand_synonyms: bool = True) -> list[tuple[str, list[str]]]:
+    """Parse raw query into a sequence of ('OP', ['OR'|'AND'|'NOT']) or ('GROUP', [terms...])."""
+    tokens = _tokenize_raw_query(raw_q)
+    if not tokens:
+        return []
+
+    units: list[tuple[str, list[str]]] = []
+    i = 0
+    n = len(tokens)
+    while i < n:
+        tok, was_quoted = tokens[i]
+        upper = tok.upper()
+
+        # Preserve explicit boolean operators (not inside quotes)
+        if not was_quoted and upper in _FTS_OPERATORS:
+            # Avoid leading or duplicated operators
+            if units and units[-1][0] != "OP":
+                units.append(("OP", [upper]))
+            i += 1
+            continue
+
+        if not expand_synonyms:
+            units.append(("GROUP", [tok]))
+            i += 1
+            continue
+
+        # 1. Try longest multi-word synonym phrase match across consecutive unquoted tokens
+        matched_multi: tuple[int, tuple[str, ...]] | None = None
+        if not was_quoted:
+            for phrase_parts, syn_grp in _MULTIWORD_KEYS:
+                plen = len(phrase_parts)
+                if i + plen <= n:
+                    window = tokens[i:i + plen]
+                    if all(not q for _, q in window):
+                        win_low = tuple(t.lower() for t, _ in window)
+                        if win_low == phrase_parts:
+                            matched_multi = (plen, syn_grp)
+                            break
+
+        if matched_multi is not None:
+            plen, syn_grp = matched_multi
+            units.append(("GROUP", list(syn_grp)))
+            i += plen
+            continue
+
+        # 2. Try single token / quoted phrase lookup in synonym dictionary
+        norm_key = " ".join(tok.lower().split())
+        if norm_key in _SYNONYM_LOOKUP:
+            units.append(("GROUP", list(_SYNONYM_LOOKUP[norm_key])))
+        else:
+            units.append(("GROUP", [tok]))
+        i += 1
+
+    # Trim trailing dangling operator if any
+    while units and units[-1][0] == "OP":
+        units.pop()
+    return units
+
+
+def build_fts_query(raw_q: str, expand_synonyms: bool = True) -> tuple[str, bool]:
+    """Build a syntax-safe FTS5 MATCH expression. Returns (fts_query_str, did_expand)."""
+    units = _parse_query_units(raw_q, expand_synonyms=expand_synonyms)
+    if not units:
+        return "", False
+
+    did_expand = False
+    expr_parts: list[str] = []
+    for idx, (kind, vals) in enumerate(units):
+        if kind == "OP":
+            expr_parts.append(vals[0])
+            continue
+
+        # Insert implicit AND between adjacent term groups if no explicit operator was given
+        if idx > 0 and units[idx - 1][0] == "GROUP":
+            expr_parts.append("AND")
+
+        quoted = [_quote_fts_term(v) for v in vals if _quote_fts_term(v)]
+        if not quoted:
+            continue
+        if len(quoted) > 1:
+            did_expand = True
+            expr_parts.append("(" + " OR ".join(quoted) + ")")
+        else:
+            expr_parts.append(quoted[0])
+
+    return " ".join(expr_parts), did_expand
+
+
+def _build_like_condition(raw_q: str, columns: list[str], expand_synonyms: bool) -> tuple[str, list[str]]:
+    """Build SQL LIKE clause honoring synonym expansion for non-FTS tables (e.g. problems)."""
+    units = _parse_query_units(raw_q, expand_synonyms=expand_synonyms)
+    if not units:
+        return "", []
+
+    sql_parts: list[str] = []
+    params: list[str] = []
+    for idx, (kind, vals) in enumerate(units):
+        if kind == "OP":
+            op = vals[0]
+            if op == "NOT":
+                sql_parts.append("AND NOT")
+            else:
+                sql_parts.append(op)
+            continue
+
+        if idx > 0 and units[idx - 1][0] == "GROUP":
+            sql_parts.append("AND")
+
+        term_clauses: list[str] = []
+        for v in vals:
+            col_or = " OR ".join(f"word_match({col}, ?)" for col in columns)
+            term_clauses.append(f"({col_or})")
+            params.extend([v] * len(columns))
+        sql_parts.append("(" + " OR ".join(term_clauses) + ")")
+
+    return "(" + " ".join(sql_parts) + ")", params
 
 
 def query_table(
@@ -112,6 +293,7 @@ def query_table(
     category: str | None,
     platform: str | None,
     limit: int,
+    expand_synonyms: bool = True,
 ) -> list[dict]:
     where_clauses: list[str] = []
     params: list = []
@@ -125,24 +307,27 @@ def query_table(
 
     if table == "papers":
         if query:
-            fts_q = _safe_fts_query(query)
-            sql = (
-                "SELECT t.* FROM papers t JOIN papers_fts f ON t.id = f.rowid "
-                "WHERE papers_fts MATCH ?"
-            )
-            q_params = [fts_q] + params
-            if where_clauses:
-                sql += " AND " + " AND ".join(where_clauses)
-            sql += " ORDER BY bm25(papers_fts) LIMIT ?;"
-            q_params.append(limit)
-            try:
-                rows = conn.execute(sql, q_params).fetchall()
-                if rows:
-                    return [dict(r) for r in rows]
-            except sqlite3.OperationalError:
-                pass
-            where_clauses.append("(lower(t.title) LIKE lower(?) OR lower(coalesce(t.abstract,'')) LIKE lower(?))")
-            params.extend([f"%{query}%", f"%{query}%"])
+            fts_q, _ = build_fts_query(query, expand_synonyms=expand_synonyms)
+            if fts_q:
+                sql = (
+                    "SELECT t.* FROM papers t JOIN papers_fts f ON t.id = f.rowid "
+                    "WHERE papers_fts MATCH ?"
+                )
+                q_params = [fts_q] + params
+                if where_clauses:
+                    sql += " AND " + " AND ".join(where_clauses)
+                sql += " ORDER BY bm25(papers_fts) LIMIT ?;"
+                q_params.append(limit)
+                try:
+                    rows = conn.execute(sql, q_params).fetchall()
+                    if rows:
+                        return [dict(r) for r in rows]
+                except sqlite3.OperationalError:
+                    pass
+            like_sql, like_params = _build_like_condition(query, ["t.title", "t.abstract", "t.platform"], expand_synonyms)
+            if like_sql:
+                where_clauses.append(like_sql)
+                params.extend(like_params)
         sql = "SELECT t.* FROM papers t"
         if where_clauses:
             sql += " WHERE " + " AND ".join(where_clauses)
@@ -152,27 +337,29 @@ def query_table(
 
     if table == "insights":
         if query:
-            fts_q = _safe_fts_query(query)
-            sql = (
-                "SELECT t.* FROM insights t JOIN insights_fts f ON t.id = f.rowid "
-                "WHERE insights_fts MATCH ?"
+            fts_q, _ = build_fts_query(query, expand_synonyms=expand_synonyms)
+            if fts_q:
+                sql = (
+                    "SELECT t.* FROM insights t JOIN insights_fts f ON t.id = f.rowid "
+                    "WHERE insights_fts MATCH ?"
+                )
+                q_params = [fts_q] + params
+                if where_clauses:
+                    sql += " AND " + " AND ".join(where_clauses)
+                sql += " ORDER BY bm25(insights_fts) LIMIT ?;"
+                q_params.append(limit)
+                try:
+                    rows = conn.execute(sql, q_params).fetchall()
+                    if rows:
+                        return [dict(r) for r in rows]
+                except sqlite3.OperationalError:
+                    pass
+            like_sql, like_params = _build_like_condition(
+                query, ["t.conflict", "t.mechanism", "t.quant_gain", "t.boundary", "t.platform"], expand_synonyms
             )
-            q_params = [fts_q] + params
-            if where_clauses:
-                sql += " AND " + " AND ".join(where_clauses)
-            sql += " ORDER BY bm25(insights_fts) LIMIT ?;"
-            q_params.append(limit)
-            try:
-                rows = conn.execute(sql, q_params).fetchall()
-                if rows:
-                    return [dict(r) for r in rows]
-            except sqlite3.OperationalError:
-                pass
-            where_clauses.append(
-                "(lower(t.conflict) LIKE lower(?) OR lower(t.mechanism) LIKE lower(?) "
-                "OR lower(t.quant_gain) LIKE lower(?) OR lower(t.boundary) LIKE lower(?))"
-            )
-            params.extend([f"%{query}%"] * 4)
+            if like_sql:
+                where_clauses.append(like_sql)
+                params.extend(like_params)
         sql = "SELECT t.* FROM insights t"
         if where_clauses:
             sql += " WHERE " + " AND ".join(where_clauses)
@@ -182,8 +369,12 @@ def query_table(
 
     if table == "problems":
         if query:
-            where_clauses.append("(lower(t.title) LIKE lower(?) OR lower(t.trigger_cond) LIKE lower(?))")
-            params.extend([f"%{query}%", f"%{query}%"])
+            like_sql, like_params = _build_like_condition(
+                query, ["t.title", "t.trigger_cond", "t.platform"], expand_synonyms
+            )
+            if like_sql:
+                where_clauses.append(like_sql)
+                params.extend(like_params)
         sql = "SELECT t.* FROM problems t"
         if where_clauses:
             sql += " WHERE " + " AND ".join(where_clauses)
@@ -308,7 +499,7 @@ def print_stats_table(st: dict) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Query pic-insight local SQLite + FTS5 database or view equal-category coverage stats."
+        description="Query pic-insight local SQLite + FTS5 database (with PIC synonym auto-expansion) or view coverage stats."
     )
     parser.add_argument("--db", type=Path, default=DEFAULT_DB, help=f"SQLite DB path (default: {DEFAULT_DB})")
     parser.add_argument("--stats", action="store_true", help="Show coverage statistics, OA share, citations, and blind spots")
@@ -319,6 +510,10 @@ def main() -> None:
     )
     parser.add_argument("--oa-only", action="store_true", help="Filter --unextracted to legal OA papers with oa_url/arxiv_id")
     parser.add_argument("--query", "-q", type=str, default=None, help="Full-text search keyword(s)")
+    parser.add_argument(
+        "--no-expand", action="store_true",
+        help="Disable PIC domain synonym auto-expansion for exact literal matching",
+    )
     parser.add_argument(
         "--category", "-c", type=str, default=None,
         choices=[c[0] for c in CATEGORIES],
@@ -370,12 +565,26 @@ def main() -> None:
                     print(f"  abstract: {r.get('abstract') or '(empty)'}")
             return
 
+        expand_synonyms = not args.no_expand
         targets = ["papers", "problems", "insights"] if args.table == "all" else [args.table]
-        result = {t: query_table(conn, t, args.query, args.category, args.platform, args.limit) for t in targets}
+        result = {
+            t: query_table(
+                conn, t, args.query, args.category, args.platform, args.limit,
+                expand_synonyms=expand_synonyms,
+            )
+            for t in targets
+        }
 
         if args.as_json:
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return
+
+        if args.query:
+            fts_q, did_expand = build_fts_query(args.query, expand_synonyms=expand_synonyms)
+            if did_expand:
+                print(f"[INFO] PIC synonym expansion ON  -> FTS5: {fts_q}\n")
+            elif args.no_expand:
+                print(f"[INFO] PIC synonym expansion OFF -> FTS5: {fts_q}\n")
 
         for tbl, rows in result.items():
             print(f"=== {tbl.upper()} ({len(rows)} hits) ===")

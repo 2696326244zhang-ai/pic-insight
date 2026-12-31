@@ -1,0 +1,50 @@
+name: pic-insight CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Syntax check all Python scripts
+        run: python -m py_compile scripts/*.py
+
+      - name: Clean-build SQLite + FTS5 database from starter seed
+        run: python scripts/init_db.py --seed data/starter_seed.json.gz --force
+
+      - name: Verify knowledge base coverage stats
+        run: python scripts/pic_kb_client.py --stats
+
+      - name: Verify PIC synonym-expanded FTS5 query (LNOI)
+        run: |
+          python -c "
+          import json, subprocess, sys
+          out = subprocess.check_output(
+              [sys.executable, 'scripts/pic_kb_client.py', '-q', 'LNOI', '-n', '50', '--json'],
+              text=True,
+          )
+          data = json.loads(out)
+          papers_hits = len(data.get('papers', []))
+          insights_hits = len(data.get('insights', []))
+          print(f'Synonym query LNOI -> papers={papers_hits}, insights={insights_hits}')
+          assert papers_hits > 0 and insights_hits > 0, 'Expected non-empty synonym recall for LNOI'
+          "
+          python scripts/pic_kb_client.py -q LNOI -t insights -n 3

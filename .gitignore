@@ -1,0 +1,28 @@
+# SQLite databases & WAL sidecars (generated via scripts/init_db.py --seed)
+db/*.db
+db/*.db-*
+*.sqlite
+*.sqlite3
+
+# Runtime caches, temporary OA slices, and user PDF extracts
+cache/
+outputs/
+
+# Local / copyrighted PDFs & sensitive local configs
+*.pdf
+.env
+.env.*
+
+# Python bytecode & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

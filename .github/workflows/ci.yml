@@ -106,3 +106,52 @@ jobs:
               print(f'Synonym query {q}: papers={len(parsed[\"papers\"])}, insights={len(parsed[\"insights\"])}')
           print('ALL SYNONYM & ANTI-CONFLATION ASSERTIONS PASSED')
           "
+
+      - name: Verify Mechanism & Conflict Atlas integrity & anchor coverage (offline)
+        run: |
+          python -c "
+          import pathlib, re, sqlite3, subprocess, sys
+
+          atlas_dir = pathlib.Path('data/atlas')
+          expected_files = [
+              'INDEX.md',
+              'source.md',
+              'modulator.md',
+              'passive.md',
+              'detector_sensor.md',
+              'nonlinear_quantum.md',
+              'compute_interconnect.md',
+          ]
+          for fname in expected_files:
+              fpath = atlas_dir / fname
+              assert fpath.exists() and fpath.stat().st_size > 200, f'Missing or empty atlas file: {fpath}'
+
+          # Verify CLI --atlas and --export-category exit 0
+          for cmd in (
+              [sys.executable, 'scripts/pic_kb_client.py', '--atlas', 'index'],
+              [sys.executable, 'scripts/pic_kb_client.py', '--atlas', 'source'],
+              [sys.executable, 'scripts/pic_kb_client.py', '--export-category', 'source', '--since-id', '180'],
+          ):
+              res = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8')
+              assert res.returncode == 0 and len(res.stdout.strip()) > 0, f'Command failed: {cmd} -> {res.stderr}'
+
+          # Verify every [#id] anchor across data/atlas/*.md exists in seeded insights table
+          conn = sqlite3.connect('db/pic_insight.db')
+          valid_ids = {row[0] for row in conn.execute('SELECT id FROM insights').fetchall()}
+          conn.close()
+
+          anchor_re = re.compile(r'\[#(\d+)\]')
+          cited_ids = set()
+          invalid_refs = []
+          for fpath in sorted(atlas_dir.glob('*.md')):
+              text = fpath.read_text(encoding='utf-8')
+              for m in anchor_re.finditer(text):
+                  iid = int(m.group(1))
+                  cited_ids.add(iid)
+                  if iid not in valid_ids:
+                      invalid_refs.append((fpath.name, iid))
+
+          assert not invalid_refs, f'Dangling [#id] anchors found: {invalid_refs}'
+          assert len(cited_ids) > 0, 'No [#id] anchors found in data/atlas/*.md'
+          print(f'ATLAS INTEGRITY PASSED: {len(cited_ids)}/{len(valid_ids)} unique insight IDs verified, 0 invalid IDs')
+          "

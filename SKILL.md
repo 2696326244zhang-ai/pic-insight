@@ -1,6 +1,6 @@
 ---
 name: pic-insight
-description: 集成光子学（PIC）通用科研 Idea 调研、公开顶刊文献洞察库与防撞车查重工具。以公开顶刊文献库（OpenAlex / arXiv，六大方向完全平权）为核心底座，采用 oa_fulltext（合法 OA 关键章节）与 abstract（闭源顶刊或抓取失败自动降级摘要）混合读取策略。通过 SQLite+FTS5 沉淀论文、物理瓶颈与四要素洞察，结合 G01-G06 创新视角与审稿人红线协议，支持领域摸底、定向破局与 Idea 体检。
+description: 集成光子学（PIC）通用科研 Idea 调研、公开顶刊文献洞察库、机制与冲突图谱（Mechanism & Conflict Atlas）与防撞车查重工具。以公开顶刊文献库（OpenAlex / arXiv，六大方向完全平权）和保留条件分歧的跨论文图谱为核心底座，采用“宏观图谱优先 + 两阶段解耦（先跨领域发散借壳、后确定性物理核算与基线严审）”工作流，支持领域摸底、定向破局与 Idea 体检。
 ---
 
 # pic-insight（集成光子学科研洞察引擎）
@@ -24,7 +24,18 @@ description: 集成光子学（PIC）通用科研 Idea 调研、公开顶刊文�
    - 外部检索仅用于“按需补齐库内薄弱分类”、“按需抓取少量 OA 关键切片”或“Idea 定稿前查重”，单次任务最多检索 **3–5 轮**；`scripts/pic_web_search.py` 与 `scripts/fetch_openalex.py` 内置本地 TTL 缓存、保守节流与 `429` 快速熔断。
    - **降级状态诚实披露**：若外部查重脚本返回的任一数据源状态为 `rate_limited`、`timeout` 或 `error`，必须在报告中明确披露检索覆盖受限，并给出可直接复制到 Google Scholar 人工复核的组合检索式，**严禁在降级状态下断言“首次 / 学术空白”**。
 5. **Tool-Verified Numerics（确定性计算铁律，禁止纯文本心算）**：
-   - 凡涉及布拉格光栅周期/全阻带与半阻带宽度/穿透深度/局域稀释因子（`bragg`）、Pockels 电光折射率与波长位移及 V_pi*L 量级（`eo`）、损耗单位换算 `dB/cm ↔ cm⁻¹` 与模态净增益阈值（`gain`）、或微腔 FSR / Q 值 / 线宽换算（`cavity`），**必须调用 `scripts/pic_calc.py`（或附带显式单位换算的 Python 计算）并直接引用实算数值**，禁止凭经验心算或混淆全阻带与半阻带宽度。
+   - 凡涉及布拉格光栅周期/全阻带与半阻带宽度/穿透深度/局域稀释因子（`bragg`）、Pockels 电光折射率与波长位移及 V<sub>π</sub>L 量级（`eo`）、损耗单位换算 `dB/cm ↔ cm⁻¹` 与模态净增益阈值（`gain`）、或微腔 FSR / Q 值 / 线宽换算（`cavity`），**必须调用 `scripts/pic_calc.py`（或附带显式单位换算的 Python 计算）并直接引用实算数值**，禁止凭经验心算或混淆全阻带与半阻带宽度。
+6. **Macro-First Retrieval（宏观优先检索：先看全局图谱，再搜单篇细节）**：
+   - 在 **模式 B（定向破局）** 与 **隐式设计流程（自然语言设计/优化请求）** 中，必须按以下顺序取证，禁止一上来只做窄词单篇检索：
+     1. **第一步（全局机制扫描）**：先执行 `python scripts/pic_kb_client.py --atlas index` 掌握六大分类的 30 张机制卡目录与跨方向借壳接口，再读取目标分类 + 至少 1 个相邻分类的机制与冲突手册（例如 `python scripts/pic_kb_client.py --atlas source,modulator`），明确已知物理杠杆、成立边界与条件冲突矩阵；
+     2. **第二步（细粒度先例与全时段查重）**：再调用 `python scripts/pic_kb_client.py -q <关键词>`（默认 PIC 同义词展开）深挖单篇论文的四要素洞察与具体参数，并配合 `scripts/pic_web_search.py --years 0` 执行多同义词全时段外部先例查重。
+7. **Two-Stage Ideation-then-Vetting（两阶段解耦：发散构思与硬约束验证显式分离）**：
+   - **Stage 1（跨领域机制发散，Ideation）**：结合图谱中的 `Cross-Domain Transfer Hooks` 与 G01–G06 视角，生成 **2–3 条结构差异明显的候选路线**（**强制至少包含 1 条跨分类机制迁移方案**）。在 Stage 1 内聚焦物理机制重构与自由度解耦，**禁止仅因当前代工/制造流程繁琐就过早否定高价值构想**。
+   - **Stage 2（硬物理严审与剪枝，Vetting）**：显式切换进入严格体检阶段——① 先用图谱中的 `Conflict & Divergence Matrix` 核查候选路线是否误跨材料/几何/泵浦条件做无效外推；② 调用 `scripts/pic_calc.py` 完成确定性解析核算；③ 强制读取 `data/foundry_baselines.md` 输出结构化基线审计表、反膨胀五维评分，以及经物理上界/单调性自检的定量 Kill-Switch。
+8. **Incremental Consolidation Rule（Mode A 三层演进规则）**：
+   - 日常单篇或零散新文献统一通过 Mode A 写入第一层本地数据库 `db/pic_insight.db`（`papers` / `problems` / `insights`）；
+   - 仅当某一分类累积的一批新文献揭示了**新的实验/机理冲突条件**、或**改写了已有机制卡的成立区间与失效边界**时，才运行 `python scripts/pic_kb_client.py --export-category <category> --since-id <N>` 触发第二层 `data/atlas/<category>.md` 的批量增量归并更新（同步校核 `[#id]` 锚点）；
+   - **严禁每读一篇论文就高频改动第三层 `SKILL.md` 协议或零散涂改图谱**。
 
 ## 2. 集成光子学标准分类体系（六大方向完全平权）
 所有文献、问题与洞察统一打上 `category`（一级分类）+ `platform`（材料平台）+ `band`（波段）三组标签：
@@ -32,7 +43,7 @@ description: 集成光子学（PIC）通用科研 Idea 调研、公开顶刊文�
 | 一级分类 (`category`) | 涵盖范围与典型器件 | 核心 FoM 指标 |
 | :--- | :--- | :--- |
 | **`source`**<br>片上光源 | 统一归类所有增益介质：胶体量子点(CQD)、钙钛矿(Perovskite)、III-V 族(InP/GaAs)、稀土掺杂等；涵盖 DFB/DBR、微环/微盘、外腔/混合集成激光器 | 阈值、线宽、SMSR、调谐范围、输出功率、稳定性 |
-| **`modulator`**<br>光调制器 | 马赫-曾德尔(MZI)、微环调制器(MRM)、电吸收调制器(EAM)；行波电极、热光/电光/声光调制、慢光调制 | $V_\pi L$、3 dB 带宽、插损(IL)、消光比(ER)、功耗 |
+| **`modulator`**<br>光调制器 | 马赫-曾德尔(MZI)、微环调制器(MRM)、电吸收调制器(EAM)；行波电极、热光/电光/声光调制、慢光调制 | V<sub>π</sub>L、3 dB 带宽、插损(IL)、消光比(ER)、功耗 |
 | **`passive`**<br>无源波导与光路调控 | 脊型/条形波导、布拉格光栅、模式/偏振转换器、耦合器、MMI/DC、AWG、光开关、亚波长光栅(SWG) | 传输损耗(dB/cm)、耦合损耗、带宽、串扰、工艺容差 |
 | **`detector_sensor`**<br>光电探测与片上传感 | SiGe/III-V/二维材料光电探测器(PD)、片上光谱仪、OPA/LiDAR、生化与气体传感 | 响应度、暗电流、带宽、视场角、检测限 |
 | **`nonlinear_quantum`**<br>非线性与量子光子学 | 克尔/电光光频梳(EO Comb)、SHG/SFG/SPDC、单光子源/纠缠源、集成量子门与光量子芯片 | 转换效率、泵浦阈值、色散调控、纯度/不可区分度 |
@@ -79,10 +90,13 @@ description: 集成光子学（PIC）通用科研 Idea 调研、公开顶刊文�
   - **`4.5–5.0`**：极少数突破性方案（打破领域长期物理天花板或开辟新范式，且红线验证无明显短板）。
 
 ## 6. 三模式与隐式自然语言路由（自动切换）
-- **隐式设计/评估流程（Implicit Design Pipeline，自然语言即插即用）**：当用户用日常自然语言请求“设计/优化/评估一个集成光子器件方案”而未显式指定模式 A/B/C 时，Agent **必须自动串联执行完整闭环**：
-  1. 本地库同义词检索（`scripts/pic_kb_client.py`）+ 多同义词全时段脱敏先例查重（`scripts/pic_web_search.py --years 0`，并如实披露 `source_status`）；
-  2. 调用 `scripts/pic_calc.py` 确定性核算关键物理量（阻带全宽/半宽、稀释因子、电光位移、损耗换算与增益阈值、FSR/Q）；
-  3. 读取 `data/foundry_baselines.md`，输出「声称/目标指标 vs 基线 vs 偏离倍数 vs 核查结论」审计表、多物理场寄生耦合核查（如适用）以及经物理上界校验的定量 Kill-Switch。
-- **模式 A（领域摸底）**：统计本地库各分类覆盖率，输出指定方向的高频瓶颈地图、SOTA 指标表与补盲建议。
-- **模式 B（定向破局）**：针对用户给定的方向或痛点，查本地 `problems`/`insights` → 调用 G01–G06 生成 3 个候选 Idea → 用 `scripts/pic_calc.py` 核算关键量级 → 过审稿人红线、`foundry_baselines.md` 基线核查与脱敏查重 → 输出含「最致命短板与定量否决红线（Kill-Switch）」与防通胀 5 维评分（创新性/仿真可行性/指标竞争力/工艺容差/ROI）的卡片并追加至 `outputs/ideas_backlog.md`。
-- **模式 C（Idea 体检）**：对用户自带的初步构想，**强制先读取 `data/foundry_baselines.md` 并输出结构化基线审计表**（超基线 ≥1 个数量级且无明确物理突破路径者强制高危警示）+ 调用 `scripts/pic_calc.py` 复核关键指标 + 多物理场寄生耦合核查（含电极+有源介质时）+ 脱敏防撞车查重（至少 2 组同义词 `--years 0` 检索，如实披露降级源状态，若用户已查重可跳过）+ 3 条最致命的顶刊审稿人拒稿意见、经单调性自检的核心定量否决红线（Kill-Switch）与可执行修改路径。
+- **隐式设计/评估流程（Implicit Design Pipeline，自然语言即插即用）**：当用户用日常自然语言请求“设计/优化/评估一个集成光子器件方案”而未显式指定模式 A/B/C 时，Agent **必须按宏观优先 + 两阶段解耦自动串联执行完整闭环**：
+  1. **宏观图谱优先 + 细粒度取证**：先调用 `scripts/pic_kb_client.py --atlas index` 与 `--atlas <target>,<adjacent>` 掌握机制地图与冲突条件，再执行本地 FTS5 同义词检索（`-q`）与多同义词全时段脱敏先例查重（`scripts/pic_web_search.py --years 0`，如实披露 `source_status`）；
+  2. **Stage 1 发散构思（设计/优化类请求）**：基于 Atlas `Cross-Domain Transfer Hooks` 与 G01–G06 生成 2–3 条结构差异明显的候选路线（含 ≥1 条跨分类机制迁移）；
+  3. **Stage 2 硬物理严审**：用 Atlas `Conflict & Divergence Matrix` 核查条件外推边界 → 调用 `scripts/pic_calc.py` 确定性核算关键物理量 → 读取 `data/foundry_baselines.md`，输出「声称/目标指标 vs 基线 vs 偏离倍数 vs 核查结论」审计表、多物理场寄生耦合核查（如适用）、防通胀评分以及经物理上界校验的定量 Kill-Switch。
+- **模式 A（领域摸底与增量沉淀）**：统计本地库各分类覆盖率，输出指定方向的高频瓶颈地图、SOTA 指标表与补盲建议；新文献按四要素标准入库至 `db/pic_insight.db`，并遵循三层演进规则仅在批量新增揭示新冲突/边界变化时通过 `--export-category <category> --since-id <N>` 增量归并更新 `data/atlas/<category>.md`。
+- **模式 B（定向破局：宏观优先 + 两阶段解耦）**：
+  - **取证**：先读 `--atlas index` 及目标+相邻分类图谱，再查本地 `-q` 单篇 `problems`/`insights`；
+  - **Stage 1（发散）**：结合 Atlas `Cross-Domain Transfer Hooks` 与 G01–G06 生成 2–3 个结构差异明显的候选 Idea（≥1 个跨分类迁移，不因制造不便过早否决）；
+  - **Stage 2（严审）**：对照 Atlas `Conflict & Divergence Matrix` 排查条件冲突 → 用 `scripts/pic_calc.py` 核算关键量级 → 过审稿人红线、`foundry_baselines.md` 基线审计表与多同义词 `--years 0` 脱敏查重 → 输出含「最致命短板与定量否决红线（Kill-Switch）」与防通胀 5 维评分（创新性/仿真可行性/指标竞争力/工艺容差/ROI）的卡片并追加至 `outputs/ideas_backlog.md`。
+- **模式 C（Idea 体检）**：对用户自带的初步构想，先加载目标分类的 `--atlas <category>` 核对 `Conflict & Divergence Matrix` 是否误跨适用条件 + **强制读取 `data/foundry_baselines.md` 并输出结构化基线审计表**（超基线 ≥1 个数量级且无明确物理突破路径者强制高危警示）+ 调用 `scripts/pic_calc.py` 复核关键指标 + 多物理场寄生耦合核查（含电极+有源介质时）+ 脱敏防撞车查重（至少 2 组同义词 `--years 0` 检索，如实披露降级源状态，若用户已查重可跳过）+ 3 条最致命的顶刊审稿人拒稿意见、经单调性自检的核心定量否决红线（Kill-Switch）与可执行修改路径。

@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DB = ROOT_DIR / "db" / "pic_insight.db"
+ATLAS_DIR = ROOT_DIR / "data" / "atlas"
 
 CATEGORIES = [
     ("source", "片上光源"),
@@ -20,6 +21,7 @@ CATEGORIES = [
     ("nonlinear_quantum", "非线性与量子光子学"),
     ("compute_interconnect", "光计算、光互连与封装"),
 ]
+VALID_CAT_KEYS = [c[0] for c in CATEGORIES]
 
 # Integrated photonics domain synonym groups for automatic FTS5 query expansion.
 # Every alias in a group is treated as equivalent when expanding user queries.
@@ -473,6 +475,65 @@ def query_unextracted_papers(
     return merged[:limit]
 
 
+def load_atlas_files(target: str) -> tuple[list[tuple[str, str]], int]:
+    """Load Mechanism & Conflict Atlas markdown files relative to repository root."""
+    raw = target.strip().lower()
+    if not raw:
+        raise ValueError("Empty --atlas target. Use 'index', 'all', or comma-separated category names.")
+
+    if raw == "index":
+        file_names = ["INDEX.md"]
+    elif raw == "all":
+        file_names = [f"{k}.md" for k in VALID_CAT_KEYS]
+    else:
+        tokens = [t.strip() for t in raw.split(",") if t.strip()]
+        if not tokens:
+            raise ValueError("Empty --atlas target. Use 'index', 'all', or comma-separated category names.")
+        file_names = []
+        seen: set[str] = set()
+        for tok in tokens:
+            if tok == "index":
+                fname = "INDEX.md"
+            elif tok in VALID_CAT_KEYS:
+                fname = f"{tok}.md"
+            else:
+                valid_opts = ", ".join(["index", "all"] + VALID_CAT_KEYS)
+                raise ValueError(f"Unknown --atlas target '{tok}'. Valid options: {valid_opts}")
+            if fname not in seen:
+                seen.add(fname)
+                file_names.append(fname)
+
+    loaded: list[tuple[str, str]] = []
+    total_chars = 0
+    for fname in file_names:
+        fpath = ATLAS_DIR / fname
+        if not fpath.exists():
+            raise FileNotFoundError(f"Atlas file not found: {fpath}")
+        text = fpath.read_text(encoding="utf-8")
+        loaded.append((fname, text))
+        total_chars += len(text)
+    return loaded, total_chars
+
+
+def export_category_insights(
+    conn: sqlite3.Connection,
+    category: str,
+    since_id: int = 0,
+) -> list[dict]:
+    """Export single-paper insights for one category ordered by id ASC for incremental atlas consolidation."""
+    sql = (
+        "SELECT i.id, i.paper_id, i.problem_id, i.category, i.platform, "
+        "i.conflict, i.mechanism, i.quant_gain, i.boundary, "
+        "p.year, p.venue, p.read_depth, p.band_nm, p.title, p.doi "
+        "FROM insights i "
+        "LEFT JOIN papers p ON i.paper_id = p.id "
+        "WHERE i.category = ? AND i.id > ? "
+        "ORDER BY i.id ASC;"
+    )
+    rows = conn.execute(sql, (category, since_id)).fetchall()
+    return [dict(r) for r in rows]
+
+
 def print_stats_table(st: dict) -> None:
     tot = st["totals"]
     print("=== pic-insight Knowledge Base Coverage (6 Equal Categories) ===")
@@ -503,10 +564,32 @@ def print_stats_table(st: dict) -> None:
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
     parser = argparse.ArgumentParser(
-        description="Query pic-insight local SQLite + FTS5 database (with PIC synonym auto-expansion) or view coverage stats."
+        description=(
+            "Query pic-insight local SQLite + FTS5 database (with PIC synonym auto-expansion), "
+            "load Mechanism & Conflict Atlas manuals, export category insights, or view coverage stats."
+        )
     )
     parser.add_argument("--db", type=Path, default=DEFAULT_DB, help=f"SQLite DB path (default: {DEFAULT_DB})")
+    parser.add_argument(
+        "--atlas", type=str, default=None,
+        help="Load Mechanism & Conflict Atlas: 'index', 'all', '<category>', or comma-separated categories (e.g. 'source,modulator')",
+    )
+    parser.add_argument(
+        "--export-category", type=str, default=None,
+        choices=VALID_CAT_KEYS,
+        help="Export structured single-paper insights for one category to stdout for incremental atlas consolidation",
+    )
+    parser.add_argument(
+        "--since-id", type=int, default=0,
+        help="Only export insights with id > N when using --export-category (default: 0)",
+    )
     parser.add_argument("--stats", action="store_true", help="Show coverage statistics, OA share, citations, and blind spots")
     parser.add_argument("--unextracted", action="store_true", help="Export pending papers that have no insights yet")
     parser.add_argument(
@@ -521,7 +604,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--category", "-c", type=str, default=None,
-        choices=[c[0] for c in CATEGORIES],
+        choices=VALID_CAT_KEYS,
         help="Filter by one of the 6 equal PIC categories",
     )
     parser.add_argument("--platform", "-p", type=str, default=None, help="Filter by material platform (e.g. SOI, SiN, TFLN, InP)")
@@ -530,6 +613,28 @@ def main() -> None:
     parser.add_argument("--json", action="store_true", dest="as_json", help="Output raw JSON")
     args = parser.parse_args()
 
+    if args.atlas is not None:
+        try:
+            loaded, total_chars = load_atlas_files(args.atlas)
+        except Exception as exc:
+            print(f"[ERROR] {exc}", file=sys.stderr)
+            sys.exit(1)
+        if args.as_json:
+            payload = {
+                "target": args.atlas,
+                "files": [{"name": name, "chars": len(text), "content": text} for name, text in loaded],
+                "total_chars": total_chars,
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return
+        for idx, (fname, text) in enumerate(loaded):
+            if idx > 0:
+                print("\n" + "=" * 80 + "\n")
+            print(text.rstrip())
+        if args.atlas.strip().lower() == "all":
+            print(f"\n[INFO] Total atlas size: {total_chars} chars across {len(loaded)} category manuals.")
+        return
+
     try:
         conn = _connect(args.db)
     except Exception as exc:
@@ -537,6 +642,29 @@ def main() -> None:
         sys.exit(1)
 
     try:
+        if args.export_category:
+            rows = export_category_insights(conn, args.export_category, since_id=args.since_id)
+            if args.as_json:
+                print(json.dumps(rows, ensure_ascii=False, indent=2))
+            else:
+                print(
+                    f"=== EXPORT CATEGORY INSIGHTS: {args.export_category} "
+                    f"(since_id={args.since_id}, count={len(rows)}) ==="
+                )
+                if not rows:
+                    print("  (no matching insights)")
+                for r in rows:
+                    print(
+                        f"\n[#{r['id']}] ({r.get('year') or '?'} | {r.get('venue') or '-'} | "
+                        f"{r.get('platform') or '-'} | {r.get('read_depth') or '-'}) {r.get('title') or '(untitled)'}"
+                    )
+                    print(f"  DOI       : {r.get('doi') or '-'} | Band: {r.get('band_nm') or '-'}")
+                    print(f"  Conflict  : {r['conflict']}")
+                    print(f"  Mechanism : {r['mechanism']}")
+                    print(f"  QuantGain : {r['quant_gain']}")
+                    print(f"  Boundary  : {r['boundary']}")
+            return
+
         if args.stats:
             st = get_stats(conn)
             if args.as_json:

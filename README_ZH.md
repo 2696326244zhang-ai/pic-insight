@@ -2,13 +2,13 @@
 
 [English](README.md) | 简体中文
 
-> **集成光子学（PIC）科研方案论证、结构化文献洞察引擎与脱敏先例查重工具**  
-> 一套面向集成光子学研究者的开源 Agent Skill 与本地 SQLite + FTS5 知识库系统。内置 **1,200 篇主流期刊文献（2018–2026）**、覆盖 **六大均衡子方向** 的 **228 条四要素结构化洞察（含 85 篇合法 OA 章节提取与 143 篇摘要）**、工艺与物理基线参考表及跨期刊全时段先例查重管线。
+> **集成光子学（PIC）科研方案论证、机制与冲突图谱、结构化文献洞察引擎与脱敏先例查重工具**  
+> 一套面向集成光子学研究者的开源 Agent Skill 与本地 SQLite + FTS5 知识库系统。内置 **1,200 篇主流期刊文献（2018–2026）**、覆盖 **六大均衡子方向** 的 **228 条四要素结构化洞察（含 85 篇合法 OA 章节提取与 143 篇摘要）**，归并沉淀为 **30 张保留条件分歧的跨论文机制与冲突图谱（`data/atlas/`）**，配合工艺与物理基线、确定性光子学核算工具及跨期刊全时段先例查重管线。
 
-[![Release](https://img.shields.io/badge/release-v1.3-blue.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v1.4-blue.svg)](CHANGELOG.md)
 [![CI](https://github.com/2696326244zhang-ai/pic-insight/actions/workflows/ci.yml/badge.svg)](https://github.com/2696326244zhang-ai/pic-insight/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.9%2B%20(stdlib%20core)-brightgreen.svg)](#快速上手)
-[![Corpus](https://img.shields.io/badge/corpus-1%2C200%20papers%20%7C%20228%20insights%20%7C%2085%20OA%20fulltext-orange.svg)](#六大方向与公开种子库分布)
+[![Corpus](https://img.shields.io/badge/corpus-1%2C200%20papers%20%7C%20228%20insights%20%7C%2030%20atlas%20cards-orange.svg)](#六大方向与公开种子库分布)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
@@ -23,35 +23,33 @@
 flowchart TD
     subgraph KB["1. 公开知识底座（本地 0-Token 检索）"]
         A1["data/starter_seed.json.gz (1,200 篇文献 / 228 条洞察)"]
-        A2["scripts/fetch_openalex.py (10 本 PIC 主流期刊元数据)"]
-        A3["scripts/fetch_oa_sections.py (合法 OA 三切片 / 摘要降级)"]
+        A2["scripts/fetch_openalex.py & fetch_oa_sections.py"]
         A1 --> DB[("db/pic_insight.db (SQLite + FTS5)")]
         A2 --> DB
-        A3 --> DB
-        DB --> KBC["scripts/pic_kb_client.py (PIC 同义词自动扩展)"]
+        DB --> KBC["scripts/pic_kb_client.py (FTS5 + 同义词扩展 + --export-category)"]
+        DB -->|"批量增量归并"| ATLAS["data/atlas/ (30 张机制与冲突图谱，显式保留条件分歧)"]
     end
 
-    subgraph MODES["2. Agent 三大工作模式 (SKILL.md)"]
-        MA["模式 A: 领域概览与四要素结构化入库"]
-        MB["模式 B: 跨方向方案生成 (G01-G06) + 全时段先例查重"]
-        MC["模式 C: 工艺基线核查与定量 Kill-Switch 评估"]
+    subgraph TWOSTAGE["2. 宏观优先 + 两阶段解耦工作流 (SKILL.md)"]
+        S1["Stage 1: 跨领域机制发散 (--atlas index + 迁移接口 + G01-G06)"]
+        S2["Stage 2: 硬物理严审与剪枝 (冲突矩阵 + pic_calc + 基线审计 + Kill-Switch)"]
+        S1 --> S2
     end
 
-    KBC --> MA
-    KBC --> MB
-    KBC --> MC
-
-    WS["scripts/pic_web_search.py (--years 0 全刊会议 + TTL 缓存 + 429 熔断)"] --> MB
-    WS --> MC
-    CALC["scripts/pic_calc.py (布拉格 / 电光 / 增益 / 谐振腔确定性核算)"] --> MB
-    CALC --> MC
-    FB["data/foundry_baselines.md (SOI / SiN / TFLN / InP 与有源增益基线)"] --> MC
-    MB --> OUT["outputs/ideas_backlog.md (评估卡片与否决阈值记录)"]
-    MC --> OUT
+    ATLAS -->|"宏观图谱优先"| S1
+    ATLAS -->|"条件外推核查"| S2
+    KBC -->|"单篇细粒度先例补充"| S1
+    KBC -->|"模式 A 调研与增量导出"| ATLAS
+    CALC["scripts/pic_calc.py (布拉格 / 电光 / 增益 / 谐振腔确定性核算)"] --> S2
+    FB["data/foundry_baselines.md (SOI / SiN / TFLN / InP 与有源增益基线)"] --> S2
+    WS["scripts/pic_web_search.py (--years 0 全刊会议 + TTL 缓存 + 429 熔断)"] --> S2
+    S2 --> OUT["outputs/ideas_backlog.md (评估卡片、基线审计表与否决阈值)"]
 ```
 
 ### 核心特性
 
+- **机制与冲突图谱（Mechanism & Conflict Atlas，`v1.4`）**：[`data/atlas/`](data/atlas/INDEX.md) 将种子库全部 228 条真实洞察归并浓缩为 1 份轻量总目录（`INDEX.md`）与 6 份分类手册（共 30 张机制卡，每类 5 张）。每张卡片均包含 **Conflict & Divergence Matrix**（显式保留不同路线/条件下的分歧结论与不可外推边界，避免平均化抹平矛盾）、**Cross-Domain Transfer Hooks**（跨方向迁移接口）及经离线 CI 逐一校验的真实数据库锚点 `[#id]`（`0` 悬空引用）。
+- **宏观优先 + 两阶段解耦工作流（`v1.4`）**：模式 B 与自然语言隐式设计流程强制先读取全局图谱（`--atlas index` 及目标+相邻分类手册），再执行单篇 FTS5 细粒度检索，并将 **Stage 1（跨领域机制发散，不因制造流程不便过早否定构想）** 与 **Stage 2（冲突矩阵核查 + `pic_calc.py` 确定性核算 + `foundry_baselines.md` 基线审计 + 物理上界自检 Kill-Switch）** 显式分离；模式 A 遵循三层增量演进规则，通过 `--export-category --since-id` 低成本按批归并更新图谱。
 - **六大方向均衡覆盖**：在 `source`、`modulator`、`passive`、`detector_sensor`、`nonlinear_quantum`、`compute_interconnect` 六大一级分类下各维护 200 篇主流期刊文献与 36–41 条结构化洞察，由数据库覆盖率统计动态识别薄弱方向，不预设单一器件偏好。
 - **零外部依赖本地检索与领域同义词扩展（`v1.1`）**：核心建库、全文检索、分类筛选与先例查重仅依赖 Python 3.9+ 标准库；内置集成光子学高频同义词词典（如 `TFLN / LNOI / lithium niobate / LiNbO3`、`SiN / Si3N4 / silicon nitride`、`MRR / microring / micro-ring`、`MZM / Mach-Zehnder / MZI` 等），自动展开为语法安全的 FTS5 `OR` 查询，并支持通过 `--no-expand` 切换为精确字面匹配。
 - **确定性光子学核算工具（`v1.3`）**：内置纯标准库脚本 [`scripts/pic_calc.py`](scripts/pic_calc.py)（支持 `--json`），提供 `bragg`（严格区分全阻带与半阻带宽度并计算局域稀释因子 η<sub>local</sub> ≤ 1）、`eo`（Pockels 折射率/波长位移与参考 V<sub>π</sub>L）、`gain`（严格按 `1 cm⁻¹ = 4.342945 dB/cm` 互转并判定正增益裕量）及 `cavity`（FSR、Q 值、线宽与损耗一致性检查）四项核算，消除纯文本心算与单位换算误差。
@@ -102,9 +100,18 @@ python scripts/init_db.py --seed data/starter_seed.json.gz
 
 > 仅在使用 `fetch_oa_sections.py` 解析合法 OA PDF 或使用可选工具 `ingest_local.py` 读取本地 PDF 时，需安装可选依赖：`pip install -r requirements.txt`（仅 `pymupdf`）。
 
-### 2. 本地检索与覆盖率统计（0 Token）
+### 2. 加载机制与冲突图谱及本地检索（0 Token）
 
 ```bash
+# 宏观优先：查看 30 张机制卡全局目录与跨方向迁移映射表（无需先建库即可运行）
+python scripts/pic_kb_client.py --atlas index
+
+# 读取目标分类与相邻分类的机制与冲突手册（用于 Stage 1 发散与 Stage 2 冲突核查）
+python scripts/pic_kb_client.py --atlas source,modulator
+
+# 顺序输出全部 6 份分类手册并统计总字符数
+python scripts/pic_kb_client.py --atlas all
+
 # 查看六大方向覆盖率、OA 占比与待抽取数量
 python scripts/pic_kb_client.py --stats
 
@@ -113,6 +120,9 @@ python scripts/pic_kb_client.py -t insights -c modulator -q "LNOI" -n 5
 
 # 关闭同义词扩展，执行精确字面匹配
 python scripts/pic_kb_client.py -t insights -q "LNOI" --no-expand -n 5
+
+# 按分类增量导出单篇洞察（id > N），便于模式 A 批量入库后归并更新图谱
+python scripts/pic_kb_client.py --export-category source --since-id 180
 
 # 导出待抽取文献（balanced 模式：高被引经典与 2024–2026 近期文献均衡混排）
 python scripts/pic_kb_client.py --unextracted -c source --sort balanced -n 10
@@ -191,9 +201,17 @@ pic-insight/
 ├── .gitignore                  # 忽略本地 SQLite 运行库、临时切片、PDF 与私有输出
 ├── .github/
 │   └── workflows/
-│       └── ci.yml              # GitHub Actions 自动化检查（语法、洁净建库、统计与同义词检索测试）
+│       └── ci.yml              # 离线 GitHub Actions CI（语法、建库、pic_calc、同义词与图谱锚点完整性校验）
 ├── data/
-│   ├── foundry_baselines.md    # SOI / SiN / TFLN / InP 四大平台工艺与物理基线参考表（Mode C 约束）
+│   ├── atlas/                  # 模块化机制与冲突图谱（INDEX.md + 6 份分类手册，共 30 张机制卡）
+│   │   ├── INDEX.md            # 全领域机制总目录与高频跨方向迁移映射表
+│   │   ├── source.md           # SRC-01..SRC-05 机制与冲突卡
+│   │   ├── modulator.md        # MOD-01..MOD-05 机制与冲突卡
+│   │   ├── passive.md          # PAS-01..PAS-05 机制与冲突卡
+│   │   ├── detector_sensor.md  # DET-01..DET-05 机制与冲突卡
+│   │   ├── nonlinear_quantum.md    # NLQ-01..NLQ-05 机制与冲突卡
+│   │   └── compute_interconnect.md # CMP-01..CMP-05 机制与冲突卡
+│   ├── foundry_baselines.md    # SOI / SiN / TFLN / InP 及有源增益介质工艺与物理基线参考表
 │   └── starter_seed.json.gz    # 公开种子库（1,200 篇文献元数据+摘要、228 瓶颈、228 结构化洞察）
 ├── db/
 │   └── schema.sql              # SQLite + FTS5 数据库表结构与索引触发器

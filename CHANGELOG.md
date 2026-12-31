@@ -4,6 +4,17 @@ All notable changes to `pic-insight` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-31
+
+### Added
+- **Mechanism & Conflict Atlas** ([`data/atlas/`](data/atlas/INDEX.md)): modular cross-paper synthesis consolidating all 228 grounded seed insights into 1 global index (`INDEX.md`, with high-frequency cross-domain transfer map) and 6 category manuals (`source.md`, `modulator.md`, `passive.md`, `detector_sensor.md`, `nonlinear_quantum.md`, `compute_interconnect.md`; 30 Mechanism Cards total, 5 per subfield). Each card preserves divergent literature regimes in a structured **Conflict & Divergence Matrix**, lists **Cross-Domain Transfer Hooks**, and cites machine-verified `[#id]` database anchors.
+- **Atlas Loader & Incremental Export CLI** in [`scripts/pic_kb_client.py`](scripts/pic_kb_client.py): added `--atlas <index|all|cat1,cat2>` (resolved relative to repository root, usable from any working directory without requiring an initialized SQLite DB) and `--export-category <category>` with `--since-id <N>` for low-cost batch atlas consolidation after Mode A ingestion.
+- **Offline CI Atlas Integrity & Zero-Dangling-Anchor Verification** in [`.github/workflows/ci.yml`](.github/workflows/ci.yml): verifies existence/non-emptiness of `INDEX.md` and all 6 category manuals, checks `--atlas index` and `--atlas source` CLI exit codes, and asserts that every `[#id]` anchor referenced in `data/atlas/*.md` exists in the seeded `insights` table (`0` invalid IDs).
+
+### Changed
+- Upgraded [`SKILL.md`](SKILL.md) to the **Macro-First + Two-Stage Decoupled Workflow**: mandatory `--atlas index` and target + adjacent atlas retrieval before single-paper FTS5 queries, explicit separation of Stage 1 (cross-domain divergent ideation via Transfer Hooks without premature manufacturing vetoes) from Stage 2 (hard-physics vetting via Conflict Matrices, `pic_calc.py`, `foundry_baselines.md`, and monotonicity-checked Kill-Switches), and a three-layer incremental consolidation rule for Mode A.
+- Updated [`README.md`](README.md) and [`README_ZH.md`](README_ZH.md) to `v1.4` with the updated Mermaid workflow diagram, Mechanism & Conflict Atlas overview, `--atlas` / `--export-category` CLI examples, and repository tree.
+
 ## [1.3.0] - 2026-12-31
 
 ### Added

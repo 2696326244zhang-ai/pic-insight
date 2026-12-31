@@ -2,13 +2,13 @@
 
 English | [简体中文](README_ZH.md)
 
-> **Integrated Photonics (PIC) Research Ideation, Structured Literature Insight Engine & Desensitized Prior-Art Checker**  
-> An open-source Agent Skill and local SQLite + FTS5 knowledge base for integrated photonics research. Ships with a public starter seed of **1,200 journal articles (2018–2026)**, **228 structured four-element insights (85 open-access section extracts + 143 abstracts)** across **6 balanced PIC subfields**, foundry physical baselines, and a venue-unrestricted prior-art verification pipeline.
+> **Integrated Photonics (PIC) Research Ideation, Mechanism & Conflict Atlas, Structured Literature Engine & Desensitized Prior-Art Checker**  
+> An open-source Agent Skill and local SQLite + FTS5 knowledge base for integrated photonics research. Ships with a public starter seed of **1,200 journal articles (2018–2026)**, **228 structured four-element insights (85 open-access section extracts + 143 abstracts)** consolidated into a **30-card conflict-preserving Mechanism & Conflict Atlas (`data/atlas/`)** across **6 balanced PIC subfields**, foundry physical baselines, a deterministic calculator, and a venue-unrestricted prior-art verification pipeline.
 
-[![Release](https://img.shields.io/badge/release-v1.3-blue.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v1.4-blue.svg)](CHANGELOG.md)
 [![CI](https://github.com/2696326244zhang-ai/pic-insight/actions/workflows/ci.yml/badge.svg)](https://github.com/2696326244zhang-ai/pic-insight/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.9%2B%20(stdlib%20core)-brightgreen.svg)](#quick-start)
-[![Corpus](https://img.shields.io/badge/corpus-1%2C200%20papers%20%7C%20228%20insights%20%7C%2085%20OA%20fulltext-orange.svg)](#six-balanced-pic-subfields-starter-seed)
+[![Corpus](https://img.shields.io/badge/corpus-1%2C200%20papers%20%7C%20228%20insights%20%7C%2030%20atlas%20cards-orange.svg)](#six-balanced-pic-subfields-starter-seed)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
@@ -23,35 +23,33 @@ General-purpose LLM workflows in photonic integrated circuits (PIC) frequently s
 flowchart TD
     subgraph KB["1. Public Knowledge Base (0-Token Local Query)"]
         A1["data/starter_seed.json.gz (1,200 Papers / 228 Insights)"]
-        A2["scripts/fetch_openalex.py (Top-10 PIC Journals)"]
-        A3["scripts/fetch_oa_sections.py (Legal OA 3-Slice / Abstract Fallback)"]
+        A2["scripts/fetch_openalex.py & fetch_oa_sections.py"]
         A1 --> DB[("db/pic_insight.db (SQLite + FTS5)")]
         A2 --> DB
-        A3 --> DB
-        DB --> KBC["scripts/pic_kb_client.py (PIC Synonym Auto-Expansion)"]
+        DB --> KBC["scripts/pic_kb_client.py (FTS5 + Synonym Expansion + --export-category)"]
+        DB -->|"Batch Incremental Consolidation"| ATLAS["data/atlas/ (30-Card Mechanism & Conflict Atlas, Conflict-Preserving)"]
     end
 
-    subgraph MODES["2. Agent Operating Modes (SKILL.md)"]
-        MA["Mode A: Domain Survey & Structured 4-Element Ingestion"]
-        MB["Mode B: Cross-Domain Ideation (G01-G06) + All-Time Prior-Art Check"]
-        MC["Mode C: Quantitative Proposal Audit & Kill-Switch"]
+    subgraph TWOSTAGE["2. Macro-First Two-Stage Workflow (SKILL.md)"]
+        S1["Stage 1: Cross-Domain Ideation (--atlas index + Transfer Hooks + G01-G06)"]
+        S2["Stage 2: Hard-Physics Vetting (Conflict Matrix + pic_calc + Baselines + Kill-Switch)"]
+        S1 --> S2
     end
 
-    KBC --> MA
-    KBC --> MB
-    KBC --> MC
-
-    WS["scripts/pic_web_search.py (--years 0 All-Venues + TTL Cache + 429 Breaker)"] --> MB
-    WS --> MC
-    CALC["scripts/pic_calc.py (Deterministic Bragg / EO / Gain / Cavity Calculator)"] --> MB
-    CALC --> MC
-    FB["data/foundry_baselines.md (SOI / SiN / TFLN / InP + Active Gain Baselines)"] --> MC
-    MB --> OUT["outputs/ideas_backlog.md (Scored Proposals & Kill-Switches)"]
-    MC --> OUT
+    ATLAS -->|"Macro-First Retrieval"| S1
+    ATLAS -->|"Condition Divergence Check"| S2
+    KBC -->|"Fine-Grained Single-Paper Precedents"| S1
+    KBC -->|"Mode A Survey & Export"| ATLAS
+    CALC["scripts/pic_calc.py (Deterministic Bragg / EO / Gain / Cavity)"] --> S2
+    FB["data/foundry_baselines.md (SOI / SiN / TFLN / InP + Active Gain)"] --> S2
+    WS["scripts/pic_web_search.py (--years 0 All-Venues + TTL Cache + 429 Breaker)"] --> S2
+    S2 --> OUT["outputs/ideas_backlog.md (Scored Proposals, Baseline Audits & Kill-Switches)"]
 ```
 
 ### Key Capabilities
 
+- **Mechanism & Conflict Atlas (`v1.4`)**: [`data/atlas/`](data/atlas/INDEX.md) consolidates all 228 grounded seed insights into 1 lightweight global index (`INDEX.md`) and 6 category manuals (30 Mechanism Cards total, 5 per subfield). Every card explicitly preserves conflicting literature results in a structured **Conflict & Divergence Matrix** (rather than averaging contradictions), exposes **Cross-Domain Transfer Hooks**, and cites machine-verified database anchors (`[#id]`) audited offline in CI (`0` dangling IDs).
+- **Macro-First Two-Stage Workflow (`v1.4`)**: Mode B and the implicit natural-language design pipeline retrieve the global Atlas (`--atlas index` and target + adjacent category manuals) before narrow single-paper FTS5 queries, and explicitly decouple **Stage 1 (Cross-Domain Ideation)** from **Stage 2 (Hard-Physics Vetting)** via Conflict Matrices, `pic_calc.py`, `foundry_baselines.md`, and monotonicity-checked Kill-Switches. Mode A follows a three-layer incremental evolution rule using `--export-category --since-id` to avoid per-paper protocol churn.
 - **Six Balanced PIC Subfields**: Equal coverage across `source`, `modulator`, `passive`, `detector_sensor`, `nonlinear_quantum`, and `compute_interconnect` (200 journal papers and 36–41 structured insights per subfield). Research blind spots are identified dynamically from database statistics.
 - **Zero-Dependency Local Search & PIC Synonym Expansion (`v1.1`)**: Core indexing, search, and prior-art scripts require only the Python 3.9+ standard library. Built-in PIC synonym groups (`TFLN / LNOI / lithium niobate / LiNbO3`, `SiN / Si3N4 / silicon nitride`, `MRR / microring / micro-ring`, `MZM / Mach-Zehnder / MZI`, etc.) expand automatically into syntax-safe FTS5 `OR` queries (disable with `--no-expand`).
 - **Deterministic Photonics Calculator (`v1.3`)**: [`scripts/pic_calc.py`](scripts/pic_calc.py) (Python stdlib only, `--json` supported) removes LLM arithmetic and unit-conversion errors across four subcommands: `bragg` (explicitly separating full vs. half stopband width and local dilution η<sub>local</sub> ≤ 1), `eo`, `gain` (exact `1 cm⁻¹ = 4.342945 dB/cm` conversion and net modal gain PASS/FAIL), and `cavity` (FSR, Q, linewidth, and loss consistency).
@@ -102,9 +100,18 @@ python scripts/init_db.py --seed data/starter_seed.json.gz
 
 > Install optional PDF parsing support (`pymupdf`) only if you run `fetch_oa_sections.py` on OA PDFs or the optional `ingest_local.py` utility: `pip install -r requirements.txt`.
 
-### 2. Query the Local Knowledge Base (0-Token)
+### 2. Load the Mechanism & Conflict Atlas & Query the Local KB (0-Token)
 
 ```bash
+# Macro-First: inspect the global 30-card Mechanism Index and cross-domain transfer map (works even before DB init)
+python scripts/pic_kb_client.py --atlas index
+
+# Load target + adjacent category manuals for Stage 1 cross-domain ideation & conflict checks
+python scripts/pic_kb_client.py --atlas source,modulator
+
+# Load all 6 category manuals with total character count summary
+python scripts/pic_kb_client.py --atlas all
+
 # View coverage statistics across all 6 PIC categories
 python scripts/pic_kb_client.py --stats
 
@@ -113,6 +120,9 @@ python scripts/pic_kb_client.py -t insights -c modulator -q "LNOI" -n 5
 
 # Disable synonym expansion for exact literal matching
 python scripts/pic_kb_client.py -t insights -q "LNOI" --no-expand -n 5
+
+# Export single-paper insights incrementally (id > N) for batch atlas updates after Mode A ingestion
+python scripts/pic_kb_client.py --export-category source --since-id 180
 
 # Export pending papers (balanced: half high-cited classics + half 2024-2026 articles)
 python scripts/pic_kb_client.py --unextracted -c source --sort balanced -n 10
@@ -191,9 +201,17 @@ pic-insight/
 ├── .gitignore                  # Ignores local SQLite runtime DBs, temporary caches, PDFs, and private outputs
 ├── .github/
 │   └── workflows/
-│       └── ci.yml              # GitHub Actions CI (syntax check, clean seed rebuild, stats, synonym test)
+│       └── ci.yml              # Offline GitHub Actions CI (syntax, seed rebuild, pic_calc, synonyms, atlas anchors)
 ├── data/
-│   ├── foundry_baselines.md    # SOI / SiN / TFLN / InP physical & process baselines (Mode C constraint)
+│   ├── atlas/                  # Modular Mechanism & Conflict Atlas (INDEX.md + 6 category manuals, 30 cards)
+│   │   ├── INDEX.md            # Global mechanism directory & cross-domain transfer map
+│   │   ├── source.md           # SRC-01..SRC-05 mechanism & conflict cards
+│   │   ├── modulator.md        # MOD-01..MOD-05 mechanism & conflict cards
+│   │   ├── passive.md          # PAS-01..PAS-05 mechanism & conflict cards
+│   │   ├── detector_sensor.md  # DET-01..DET-05 mechanism & conflict cards
+│   │   ├── nonlinear_quantum.md    # NLQ-01..NLQ-05 mechanism & conflict cards
+│   │   └── compute_interconnect.md # CMP-01..CMP-05 mechanism & conflict cards
+│   ├── foundry_baselines.md    # SOI / SiN / TFLN / InP + Active Gain physical & process baselines
 │   └── starter_seed.json.gz    # Public starter seed (1,200 papers, 228 problems, 228 insights)
 ├── db/
 │   └── schema.sql              # SQLite + FTS5 schema and synchronization triggers

@@ -41,7 +41,9 @@ DEFAULT_OUT_DIR = ROOT_DIR / "cache" / "oa_sections"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pic_kb_client import CATEGORIES, query_unextracted_papers  # noqa: E402
 
-USER_AGENT = "pic-insight/1.1 (+academic-open-access-reader; mailto:pic-insight-research@example.org)"
+USER_AGENT = "pic-insight/1.3 (+https://github.com/2696326244zhang-ai/pic-insight)"
+DEFAULT_DELAY_S = 0.5
+HOST_429_BREAKER_THRESHOLD = 2
 
 # Tail markers where body text ends (only matched after the first 35% of document)
 TAIL_CUT_RE = re.compile(
@@ -424,8 +426,14 @@ def _download_url(url: str, timeout: int = 12, max_wall_seconds: float = 20.0) -
         return b"".join(chunks), ctype, final_url
 
 
-def _try_fetch_legal_oa_text(paper: dict) -> tuple[str | None, str | None, str]:
-    """Attempt strictly legal OA retrieval. Returns (fulltext_or_None, used_url_or_None, status_reason)."""
+def _try_fetch_legal_oa_text(
+    paper: dict,
+    host_429_counts: dict[str, int] | None = None,
+) -> tuple[str | None, str | None, str]:
+    """Attempt strictly legal OA retrieval with per-host 429 fast circuit breaking.
+
+    Returns (fulltext_or_None, used_url_or_None, status_reason).
+    """
     if int(paper.get("is_oa") or 0) != 1:
         return None, None, "closed_access (is_oa=0)"
 
@@ -452,11 +460,24 @@ def _try_fetch_legal_oa_text(paper: dict) -> tuple[str | None, str | None, str]:
         if url in visited:
             continue
         visited.add(url)
+        host = urllib.parse.urlparse(url).netloc.lower()
+        if host_429_counts is not None and host_429_counts.get(host, 0) >= HOST_429_BREAKER_THRESHOLD:
+            reasons.append(f"rate_limited_circuit_open({host})")
+            continue
 
         try:
             data, ctype, final_url = _download_url(url)
+            if host_429_counts is not None:
+                host_429_counts[host] = 0
         except urllib.error.HTTPError as exc:
-            reasons.append(f"http_{exc.code}({urllib.parse.urlparse(url).netloc})")
+            if exc.code == 429 and host_429_counts is not None:
+                host_429_counts[host] = host_429_counts.get(host, 0) + 1
+                reasons.append(f"rate_limited_429({host})")
+            else:
+                reasons.append(f"http_{exc.code}({host})")
+            continue
+        except TimeoutError:
+            reasons.append(f"timeout({host})")
             continue
         except Exception as exc:
             reasons.append(f"net_err({type(exc).__name__})")
@@ -579,10 +600,13 @@ def main() -> None:
     )
     parser.add_argument("--oa-only", action="store_true", help="Only select is_oa=1 papers when using --category")
     parser.add_argument("--max-chars", type=int, default=6200, help="Compact total character budget for 3 slices (default: 6200)")
+    parser.add_argument("--delay", type=float, default=DEFAULT_DELAY_S, help=f"Pacing delay in seconds between fetches (default: {DEFAULT_DELAY_S})")
     parser.add_argument("--force", action="store_true", help="Re-fetch even if cache file already exists")
+    parser.add_argument("--no-cache", action="store_true", help="Alias for --force (bypass cached slice files)")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help=f"Cache output directory (default: {DEFAULT_OUT_DIR})")
     parser.add_argument("--db", type=Path, default=DEFAULT_DB, help=f"SQLite DB path (default: {DEFAULT_DB})")
     args = parser.parse_args()
+    bypass_cache = args.force or args.no_cache
 
     if not args.paper_ids and not args.category:
         parser.error("On-demand safety rule: provide --paper-ids <id1,id2,...> OR --category <cat> --limit <N>.")
@@ -617,17 +641,18 @@ def main() -> None:
     ok_oa = 0
     fallback_cnt = 0
     cached_skip = 0
+    host_429_counts: dict[str, int] = {}
 
     print(f"=== pic-insight OA Half-Fulltext Fetch ({len(papers)} papers) ===", flush=True)
     for p in papers:
         out_path = args.out_dir / f"{p['id']}.txt"
-        if not args.force and out_path.exists() and out_path.stat().st_size > 0:
+        if not bypass_cache and out_path.exists() and out_path.stat().st_size > 0:
             first_line = out_path.read_text(encoding="utf-8").splitlines()[0]
             print(f"  [CACHED] paper_id={p['id']} -> {first_line}", flush=True)
             cached_skip += 1
             continue
 
-        fulltext, used_url, reason = _try_fetch_legal_oa_text(p)
+        fulltext, used_url, reason = _try_fetch_legal_oa_text(p, host_429_counts=host_429_counts)
         if fulltext is not None:
             slices = extract_three_slices(fulltext, max_chars=args.max_chars)
             chars = _write_cache_file(
@@ -649,7 +674,8 @@ def main() -> None:
                 f"-> {chars}ch | reason={reason}",
                 flush=True,
             )
-        time.sleep(0.3)
+        if args.delay > 0:
+            time.sleep(args.delay)
 
     print(
         f"\nSummary: OA_FULLTEXT={ok_oa} | FALLBACK_ABSTRACT={fallback_cnt} | "

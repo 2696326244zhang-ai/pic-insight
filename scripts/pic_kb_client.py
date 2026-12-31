@@ -30,6 +30,7 @@ PIC_SYNONYM_GROUPS: tuple[tuple[str, ...], ...] = (
     ("SOI", "silicon-on-insulator", "silicon photonics"),
     ("MRR", "microring", "micro-ring"),
     ("DFB", "distributed feedback"),
+    ("PS-DFB", "phase-shifted DFB", "phase-shifted distributed feedback"),
     ("MZM", "Mach-Zehnder", "MZI"),
     ("PIC", "photonic integrated circuit"),
     ("III-V", "InP", "GaAs"),
@@ -39,6 +40,10 @@ PIC_SYNONYM_GROUPS: tuple[tuple[str, ...], ...] = (
     ("AWG", "arrayed waveguide grating"),
     ("SWG", "subwavelength grating"),
     ("OPA", "optical phased array"),
+    ("Vernier", "vernier ring"),
+    # Emerging solution-processed gain media: strictly isolated from epitaxial III-V QD (InAs/GaAs)
+    ("CQD", "colloidal quantum dot", "PbS quantum dot"),
+    ("perovskite", "halide perovskite"),
 )
 
 # Pre-build normalized lookup table: lowercase phrase/token -> full synonym tuple

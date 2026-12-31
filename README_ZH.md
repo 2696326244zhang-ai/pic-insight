@@ -5,7 +5,7 @@
 > **集成光子学（PIC）科研方案论证、结构化文献洞察引擎与脱敏先例查重工具**  
 > 一套面向集成光子学研究者的开源 Agent Skill 与本地 SQLite + FTS5 知识库系统。内置 **1,200 篇主流期刊文献（2018–2026）**、覆盖 **六大均衡子方向** 的 **228 条四要素结构化洞察（含 85 篇合法 OA 章节提取与 143 篇摘要）**、工艺与物理基线参考表及跨期刊全时段先例查重管线。
 
-[![Release](https://img.shields.io/badge/release-v1.2-blue.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v1.3-blue.svg)](CHANGELOG.md)
 [![CI](https://github.com/2696326244zhang-ai/pic-insight/actions/workflows/ci.yml/badge.svg)](https://github.com/2696326244zhang-ai/pic-insight/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.9%2B%20(stdlib%20core)-brightgreen.svg)](#快速上手)
 [![Corpus](https://img.shields.io/badge/corpus-1%2C200%20papers%20%7C%20228%20insights%20%7C%2085%20OA%20fulltext-orange.svg)](#六大方向与公开种子库分布)
@@ -41,9 +41,11 @@ flowchart TD
     KBC --> MB
     KBC --> MC
 
-    WS["scripts/pic_web_search.py (--years 0 OpenAlex 全刊会议 + arXiv)"] --> MB
+    WS["scripts/pic_web_search.py (--years 0 全刊会议 + TTL 缓存 + 429 熔断)"] --> MB
     WS --> MC
-    FB["data/foundry_baselines.md (SOI / SiN / TFLN / InP 物理基线)"] --> MC
+    CALC["scripts/pic_calc.py (布拉格 / 电光 / 增益 / 谐振腔确定性核算)"] --> MB
+    CALC --> MC
+    FB["data/foundry_baselines.md (SOI / SiN / TFLN / InP 与有源增益基线)"] --> MC
     MB --> OUT["outputs/ideas_backlog.md (评估卡片与否决阈值记录)"]
     MC --> OUT
 ```
@@ -52,8 +54,10 @@ flowchart TD
 
 - **六大方向均衡覆盖**：在 `source`、`modulator`、`passive`、`detector_sensor`、`nonlinear_quantum`、`compute_interconnect` 六大一级分类下各维护 200 篇主流期刊文献与 36–41 条结构化洞察，由数据库覆盖率统计动态识别薄弱方向，不预设单一器件偏好。
 - **零外部依赖本地检索与领域同义词扩展（`v1.1`）**：核心建库、全文检索、分类筛选与先例查重仅依赖 Python 3.9+ 标准库；内置集成光子学高频同义词词典（如 `TFLN / LNOI / lithium niobate / LiNbO3`、`SiN / Si3N4 / silicon nitride`、`MRR / microring / micro-ring`、`MZM / Mach-Zehnder / MZI` 等），自动展开为语法安全的 FTS5 `OR` 查询，并支持通过 `--no-expand` 切换为精确字面匹配。
-- **工艺与物理基线定量校验（`v1.1`）**：内置 [`data/foundry_baselines.md`](data/foundry_baselines.md)，汇总 SOI、SiN、TFLN、InP 四大主流平台的典型传播损耗、最小特征尺寸与侧壁倾角、热光/电光调谐指标（P<sub>π</sub>、V<sub>π</sub>L）、耦合损耗及热管理与异质集成瓶颈。模式 C 评估前强制逐项对标平台基线，对超出基线 1 个数量级以上且缺乏明确物理依据的假设触发高风险警示并写入否决阈值（Kill-Switch）。
-- **跨期刊全时段脱敏先例查重**：本地知识库聚焦 10 本主流期刊以保障信息密度，而查重脚本 `scripts/pic_web_search.py` **不设期刊白名单**，检索 OpenAlex 全量期刊与会议（覆盖 *Optics Communications*、*Applied Optics*、*IEEE PTL/PJ*、*MDPI*、*CLEO/OFC/ECOC* 等）及 arXiv `physics.optics`，支持 `--years 0` 全时段查询。
+- **确定性光子学核算工具（`v1.3`）**：内置纯标准库脚本 [`scripts/pic_calc.py`](scripts/pic_calc.py)（支持 `--json`），提供 `bragg`（严格区分全阻带与半阻带宽度并计算局域稀释因子 η<sub>local</sub> ≤ 1）、`eo`（Pockels 折射率/波长位移与参考 V<sub>π</sub>L）、`gain`（严格按 `1 cm⁻¹ = 4.342945 dB/cm` 互转并判定正增益裕量）及 `cavity`（FSR、Q 值、线宽与损耗一致性检查）四项核算，消除纯文本心算与单位换算误差。
+- **外部 API 限流治理与降级披露（`v1.3`）**：外部文献脚本（`pic_web_search.py`、`fetch_openalex.py`、`fetch_oa_sections.py`）统一携带合规 `User-Agent`，支持通过环境变量 `OPENALEX_MAILTO`、`CROSSREF_MAILTO`、`S2_API_KEY` 配置礼貌池/密钥（零硬编码），并内置 `--delay` 节流、有界 `Retry-After` 指数退避、连续 `429` 快速熔断、`cache/` 本地 TTL 缓存及结构化源状态汇报（`ok` / `cached` / `rate_limited` / `timeout` / `error`）。
+- **工艺与有源增益基线定量校验（`v1.1` / `v1.3`）**：[`data/foundry_baselines.md`](data/foundry_baselines.md) 除覆盖 SOI、SiN、TFLN、InP 四大无源/调制平台外，还并列整理 III-V 外延 MQW/QD、稀土掺杂、胶体量子点（CQD）与卤化物钙钛矿增益体系的泵浦方式、净增益量级与失效瓶颈，明确 **光致发光（PL）不等价于净光学增益**。模式 C 与自然语言隐式设计流程强制输出基线审计表与多物理场寄生耦合核查。
+- **跨期刊全时段脱敏先例查重**：本地知识库聚焦 10 本主流期刊以保障信息密度，而查重脚本 `scripts/pic_web_search.py` **不设期刊白名单**，检索 OpenAlex 全量期刊与会议（覆盖 *Optics Communications*、*Applied Optics*、*IEEE PTL/PJ*、*MDPI*、*CLEO/OFC/ECOC* 等）及 arXiv `physics.optics`（可选 Crossref / Semantic Scholar），支持 `--years 0` 全时段查询。
 
 ### 六大方向与公开种子库分布
 
@@ -68,6 +72,8 @@ flowchart TD
 | **`nonlinear_quantum`** | 非线性与量子光子学（Kerr/EO 孤子光频梳、SHG/OPO、量子光子芯片） | 200 | 66% | 45.4 | 24 | 39 | 39 | 150 |
 | **`compute_interconnect`** | 光计算、光互连与封装（ONN/SNN/储层计算、CPO、光电协同封装） | 200 | 70% | 36.6 | 15 | 36 | 36 | 150 |
 | **合计** | **六大方向均衡分布** | **1,200** | **62.3%** | **34.8** | **85** | **228** | **228** | **900** |
+
+> **底池覆盖边界说明**：1,200 篇种子库反映主流集成光子期刊的常规发文分布，对新兴溶液法增益介质（如胶体量子点 CQD、卤化物钙钛矿）的本地沉淀偏稀。开展相关方向调研时，建议结合 `scripts/fetch_openalex.py` 增量补充并配合 `scripts/pic_web_search.py --years 0` 执行跨源检索。
 
 ---
 
@@ -112,16 +118,25 @@ python scripts/pic_kb_client.py -t insights -q "LNOI" --no-expand -n 5
 python scripts/pic_kb_client.py --unextracted -c source --sort balanced -n 10
 ```
 
-### 3. 增量扩容与全时段脱敏先例查重
+### 3. 确定性光子学核算、增量扩容与全时段脱敏查重
 
 ```bash
+# 确定性物理核算（布拉格阻带与局域稀释、电光位移、增益阈值与单位换算、微腔 FSR/Q）
+python scripts/pic_calc.py bragg --lambda-nm 1550 --neff 1.9 --ng 2.2 --kappa-cm 40 --lg-um 500 --le-um 500
+python scripts/pic_calc.py gain --gamma-gain 0.08 --alpha-db-cm 10 --g-film-cm 40
+
+# 可选外部学术 API 环境变量（绝不硬编码至脚本）
+# export OPENALEX_MAILTO="your-email@institution.edu"
+# export CROSSREF_MAILTO="your-email@institution.edu"
+# export S2_API_KEY="your-semantic-scholar-key"
+
 # 按分类补充最新主流期刊元数据与合法 OA 链接
 python scripts/fetch_openalex.py --category passive --year-from 2024 --limit 20
 
 # 按需提取少量合法 OA 章节片段（非 OA 或受限链接自动降级为摘要）
 python scripts/fetch_oa_sections.py --category modulator --limit 5 --sort balanced
 
-# 不限期刊与年份的全时段先例查重（仅输入脱敏英文通用术语）
+# 不限期刊与年份的全时段先例查重（内置本地 TTL 缓存与 429 熔断）
 python scripts/pic_web_search.py "silicon nitride loaded lithium niobate slow light modulator" --years 0 --limit 8
 ```
 
@@ -184,11 +199,12 @@ pic-insight/
 │   └── schema.sql              # SQLite + FTS5 数据库表结构与索引触发器
 └── scripts/
     ├── init_db.py              # 初始化数据库、导入 .json/.json.gz 种子文件并重建 FTS5 索引
+    ├── pic_calc.py             # 确定性光子学核算工具（bragg / eo / gain / cavity，零第三方依赖）
     ├── pic_kb_client.py        # 本地 FTS5 检索（含 PIC 同义词自动扩展）、覆盖率统计与均衡选样
-    ├── fetch_openalex.py       # 通过 OpenAlex / arXiv 按六大分类抓取主流期刊元数据与合法 OA 链接
+    ├── fetch_openalex.py       # 通过 OpenAlex / arXiv 按六大分类抓取主流期刊元数据与 OA 链接（含缓存与熔断）
     ├── fetch_oa_sections.py    # 合法 OA 关键章节提取与非 OA/受限链接自动摘要降级脚本
     ├── import_insights.py      # 四要素校验与去重批量入库脚本（支持 .json / .json.gz）
-    ├── pic_web_search.py       # 不限期刊白名单、支持 --years 0 全时段的脱敏先例查重脚本
+    ├── pic_web_search.py       # 不限期刊白名单、支持 --years 0 全时段的脱敏先例查重脚本（含缓存与熔断）
     └── ingest_local.py         # 可选扩展工具：仅在显式指定 --source 时提取 PDF 前 2 页与结论页
 ```
 

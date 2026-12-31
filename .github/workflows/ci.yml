@@ -33,18 +33,76 @@ jobs:
       - name: Verify knowledge base coverage stats
         run: python scripts/pic_kb_client.py --stats
 
-      - name: Verify PIC synonym-expanded FTS5 query (LNOI)
+      - name: Verify deterministic photonics calculator (pic_calc.py golden assertions)
+        run: |
+          python -c "
+          import json, math, subprocess, sys
+
+          def run_calc(*args):
+              out = subprocess.check_output([sys.executable, 'scripts/pic_calc.py', *args, '--json'], text=True)
+              return json.loads(out)
+
+          # 1. bragg: full vs half stopband and eta_local <= 1
+          b = run_calc('bragg', '--lambda-nm', '1550', '--neff', '1.9', '--ng', '2.2', '--kappa-cm', '40', '--lg-um', '500', '--le-um', '500')
+          assert math.isclose(b['bragg_period_nm'], 1550.0 / (2 * 1.9), rel_tol=1e-4)
+          assert math.isclose(b['stopband_full_nm'], 1.390435, rel_tol=1e-3)
+          assert math.isclose(b['stopband_half_nm'], b['stopband_full_nm'] / 2.0, rel_tol=1e-5)
+          assert math.isclose(b['kappa_Lg'], 2.0, rel_tol=1e-5)
+          assert 0.0 < b['eta_local'] <= 1.0 and math.isclose(b['eta_local'], 2.0 / (math.tanh(2.0) + 2.0), rel_tol=1e-4)
+
+          # 2. eo: Pockels shift and V_pi*L
+          e = run_calc('eo', '--lambda-nm', '1550', '--n', '2.138', '--ng', '2.25', '--r-pm-v', '30.8', '--voltage-v', '10', '--gap-um', '5', '--gamma-eo', '0.75', '--dilution', '0.6')
+          assert math.isclose(e['electric_field_V_per_um'], 2.0, rel_tol=1e-5)
+          assert math.isclose(e['electric_field_kV_per_cm'], 20.0, rel_tol=1e-5)
+          assert e['delta_lambda_nm'] > 0 and e['vpi_l_push_pull_V_cm'] > 0
+
+          # 3. gain: exact 1 cm^-1 = 4.342945 dB/cm conversion & PASS/FAIL
+          g = run_calc('gain', '--gamma-gain', '0.08', '--alpha-db-cm', '10', '--g-film-cm', '40')
+          assert math.isclose(g['alpha_total_inv_cm'], 10.0 / 4.342944819, rel_tol=1e-5)
+          assert math.isclose(g['g_film_req_inv_cm'], 28.782314, rel_tol=1e-4)
+          assert g['positive_gain_margin'] == 'PASS'
+          g_fail = run_calc('gain', '--gamma-gain', '0.08', '--alpha-db-cm', '10', '--g-film-cm', '20')
+          assert g_fail['positive_gain_margin'] == 'FAIL'
+
+          # 4. cavity: FSR and Q <-> loss conversion
+          c = run_calc('cavity', '--lambda-nm', '1550', '--ng', '2.2', '--length-um', '628.3185', '--alpha-db-cm', '0.5', '--q-loaded', '100000')
+          assert c['fsr_nm'] > 0 and c['fsr_GHz'] > 0 and c['Q_intrinsic'] > c['Q_loaded']
+          print('ALL pic_calc.py GOLDEN ASSERTIONS PASSED')
+          "
+
+      - name: Verify PIC synonym expansion & CQD anti-conflation (offline)
         run: |
           python -c "
           import json, subprocess, sys
+          sys.path.insert(0, 'scripts')
+          from pic_kb_client import build_fts_query
+
+          # 1. LNOI recall check
           out = subprocess.check_output(
               [sys.executable, 'scripts/pic_kb_client.py', '-q', 'LNOI', '-n', '50', '--json'],
               text=True,
           )
           data = json.loads(out)
-          papers_hits = len(data.get('papers', []))
-          insights_hits = len(data.get('insights', []))
-          print(f'Synonym query LNOI -> papers={papers_hits}, insights={insights_hits}')
-          assert papers_hits > 0 and insights_hits > 0, 'Expected non-empty synonym recall for LNOI'
+          assert len(data.get('papers', [])) > 0 and len(data.get('insights', [])) > 0
+
+          # 2. CQD expansion & strict anti-conflation (no InAs / GaAs / epitaxial)
+          cqd_fts, did_exp = build_fts_query('CQD', expand_synonyms=True)
+          assert did_exp and 'colloidal quantum dot' in cqd_fts.lower() and 'pbs quantum dot' in cqd_fts.lower()
+          for forbidden in ('inas', 'gaas', 'epitaxial'):
+              assert forbidden not in cqd_fts.lower(), f'CQD conflation detected: {forbidden} in {cqd_fts}'
+
+          # 3. PS-DFB and Vernier expansion + DB execution without FTS5 syntax errors
+          ps_fts, ps_exp = build_fts_query('PS-DFB', expand_synonyms=True)
+          assert ps_exp and 'phase-shifted DFB' in ps_fts
+          vn_fts, vn_exp = build_fts_query('Vernier', expand_synonyms=True)
+          assert vn_exp and 'vernier ring' in vn_fts
+
+          for q in ('CQD', 'PS-DFB', 'Vernier'):
+              raw = subprocess.check_output(
+                  [sys.executable, 'scripts/pic_kb_client.py', '-q', q, '-n', '20', '--json'],
+                  text=True,
+              )
+              parsed = json.loads(raw)
+              print(f'Synonym query {q}: papers={len(parsed[\"papers\"])}, insights={len(parsed[\"insights\"])}')
+          print('ALL SYNONYM & ANTI-CONFLATION ASSERTIONS PASSED')
           "
-          python scripts/pic_kb_client.py -q LNOI -t insights -n 3

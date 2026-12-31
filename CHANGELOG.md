@@ -4,6 +4,19 @@ All notable changes to `pic-insight` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-31
+
+### Added
+- **Deterministic Photonics Calculator** ([`scripts/pic_calc.py`](scripts/pic_calc.py)): zero-dependency Python stdlib CLI with `--json` output across four subcommands (`bragg` with explicit full vs. half stopband width and local dilution `eta_local <= 1`, `eo`, `gain` with exact `1 cm^-1 = 4.342945 dB/cm` conversion and PASS/FAIL margin, and `cavity`).
+- **API Rate-Limit Governance & Local TTL Caching** across [`scripts/pic_web_search.py`](scripts/pic_web_search.py), [`scripts/fetch_openalex.py`](scripts/fetch_openalex.py), and [`scripts/fetch_oa_sections.py`](scripts/fetch_oa_sections.py): compliant `pic-insight/1.3` User-Agent, optional environment variables (`OPENALEX_MAILTO`, `CROSSREF_MAILTO`, `S2_API_KEY`) with zero hardcoded emails or keys, `--delay` pacing, bounded `Retry-After` backoff, consecutive-429 circuit breaking, local TTL caches under `cache/` (`--no-cache`), and explicit per-source status reporting (`ok` / `cached` / `rate_limited` / `timeout` / `error`).
+- **Hybrid & Active Gain Media Baselines** in [`data/foundry_baselines.md`](data/foundry_baselines.md): neutral comparison of III-V epitaxial MQW/QD, rare-earth doped waveguides, colloidal quantum dots (CQD), and halide perovskites, codifying the baseline principle that photoluminescence (PL) does not equal net optical gain.
+- **Emerging Light-Source Synonyms** in [`scripts/pic_kb_client.py`](scripts/pic_kb_client.py): added `CQD` / `colloidal quantum dot` / `PbS quantum dot`, `perovskite` / `halide perovskite`, `Vernier` / `vernier ring`, and `PS-DFB` / `phase-shifted DFB` / `phase-shifted distributed feedback`, with strict isolation preventing CQD conflation with epitaxial III-V QDs (`InAs`/`GaAs`/`epitaxial`).
+
+### Changed
+- Upgraded [`SKILL.md`](SKILL.md) with an Implicit Design Pipeline for natural-language requests, Tool-Verified Numerics via `scripts/pic_calc.py`, Kill-Switch physical upper-bound and monotonicity checks, Mode C multiphysics parasitic coupling audits, mandatory baseline audit tables, and degraded-source disclosure rules.
+- Strengthened [`.github/workflows/ci.yml`](.github/workflows/ci.yml) with fully offline golden assertions for `scripts/pic_calc.py` and `CQD` / `PS-DFB` / `Vernier` synonym expansion and anti-conflation verification.
+- Updated [`README.md`](README.md) and [`README_ZH.md`](README_ZH.md) to `v1.3` with updated architecture diagrams, calculator examples, optional API env-var guidance, and a transparent note on sparse starter-seed coverage for emerging solution-processed gain media.
+
 ## [1.2.0] - 2026-12-31
 
 ### Added

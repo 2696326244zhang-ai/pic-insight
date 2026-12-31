@@ -5,7 +5,7 @@ English | [简体中文](README_ZH.md)
 > **Integrated Photonics (PIC) Research Ideation, Structured Literature Insight Engine & Desensitized Prior-Art Checker**  
 > An open-source Agent Skill and local SQLite + FTS5 knowledge base for integrated photonics research. Ships with a public starter seed of **1,200 journal articles (2018–2026)**, **228 structured four-element insights (85 open-access section extracts + 143 abstracts)** across **6 balanced PIC subfields**, foundry physical baselines, and a venue-unrestricted prior-art verification pipeline.
 
-[![Release](https://img.shields.io/badge/release-v1.2-blue.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v1.3-blue.svg)](CHANGELOG.md)
 [![CI](https://github.com/2696326244zhang-ai/pic-insight/actions/workflows/ci.yml/badge.svg)](https://github.com/2696326244zhang-ai/pic-insight/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.9%2B%20(stdlib%20core)-brightgreen.svg)](#quick-start)
 [![Corpus](https://img.shields.io/badge/corpus-1%2C200%20papers%20%7C%20228%20insights%20%7C%2085%20OA%20fulltext-orange.svg)](#six-balanced-pic-subfields-starter-seed)
@@ -41,9 +41,11 @@ flowchart TD
     KBC --> MB
     KBC --> MC
 
-    WS["scripts/pic_web_search.py (--years 0 OpenAlex All-Venues + arXiv)"] --> MB
+    WS["scripts/pic_web_search.py (--years 0 All-Venues + TTL Cache + 429 Breaker)"] --> MB
     WS --> MC
-    FB["data/foundry_baselines.md (SOI / SiN / TFLN / InP Physical Baselines)"] --> MC
+    CALC["scripts/pic_calc.py (Deterministic Bragg / EO / Gain / Cavity Calculator)"] --> MB
+    CALC --> MC
+    FB["data/foundry_baselines.md (SOI / SiN / TFLN / InP + Active Gain Baselines)"] --> MC
     MB --> OUT["outputs/ideas_backlog.md (Scored Proposals & Kill-Switches)"]
     MC --> OUT
 ```
@@ -52,8 +54,10 @@ flowchart TD
 
 - **Six Balanced PIC Subfields**: Equal coverage across `source`, `modulator`, `passive`, `detector_sensor`, `nonlinear_quantum`, and `compute_interconnect` (200 journal papers and 36–41 structured insights per subfield). Research blind spots are identified dynamically from database statistics.
 - **Zero-Dependency Local Search & PIC Synonym Expansion (`v1.1`)**: Core indexing, search, and prior-art scripts require only the Python 3.9+ standard library. Built-in PIC synonym groups (`TFLN / LNOI / lithium niobate / LiNbO3`, `SiN / Si3N4 / silicon nitride`, `MRR / microring / micro-ring`, `MZM / Mach-Zehnder / MZI`, etc.) expand automatically into syntax-safe FTS5 `OR` queries (disable with `--no-expand`).
-- **Foundry & Physical Baseline Auditing (`v1.1`)**: [`data/foundry_baselines.md`](data/foundry_baselines.md) compiles typical propagation loss, feature size, sidewall angle, P<sub>π</sub>, V<sub>π</sub>L, coupling loss, and thermal/integration bottlenecks across SOI, SiN, TFLN, and InP. Mode C benchmarks every proposal against these ranges and triggers high-risk warnings plus quantitative Kill-Switches for unsubstantiated ≥ 10× deviations.
-- **Venue-Unrestricted All-Time Prior-Art Check**: While the local corpus focuses on top-10 PIC journals for insight density, `scripts/pic_web_search.py` searches OpenAlex across **all journals and conferences** (including *Optics Communications*, *Applied Optics*, *IEEE PTL/PJ*, *MDPI*, *CLEO/OFC/ECOC*) plus arXiv `physics.optics`, supporting `--years 0` all-time queries with desensitized technical keywords only.
+- **Deterministic Photonics Calculator (`v1.3`)**: [`scripts/pic_calc.py`](scripts/pic_calc.py) (Python stdlib only, `--json` supported) removes LLM arithmetic and unit-conversion errors across four subcommands: `bragg` (explicitly separating full vs. half stopband width and local dilution η<sub>local</sub> ≤ 1), `eo`, `gain` (exact `1 cm⁻¹ = 4.342945 dB/cm` conversion and net modal gain PASS/FAIL), and `cavity` (FSR, Q, linewidth, and loss consistency).
+- **Rate-Limit Governance & Degraded-Source Disclosure (`v1.3`)**: External academic API scripts (`pic_web_search.py`, `fetch_openalex.py`, `fetch_oa_sections.py`) enforce compliant `User-Agent` headers, optional environment variables (`OPENALEX_MAILTO`, `CROSSREF_MAILTO`, `S2_API_KEY`), `--delay` pacing, bounded `Retry-After` backoff, consecutive-429 circuit breaking, local TTL caching under `cache/`, and explicit per-source status reporting (`ok` / `cached` / `rate_limited` / `timeout` / `error`).
+- **Foundry & Active Gain Media Baselines (`v1.1` / `v1.3`)**: [`data/foundry_baselines.md`](data/foundry_baselines.md) compiles physical and process baselines for SOI, SiN, TFLN, and InP alongside hybrid/active gain media (III-V epitaxial MQW/QD, rare-earth doped waveguides, colloidal quantum dots, and halide perovskites, explicitly enforcing PL ≠ net optical gain). Mode C and the implicit natural-language design pipeline benchmark proposals against these baselines and audit multiphysics parasitic coupling.
+- **Venue-Unrestricted All-Time Prior-Art Check**: While the local corpus focuses on top-10 PIC journals for insight density, `scripts/pic_web_search.py` searches OpenAlex across **all journals and conferences** (including *Optics Communications*, *Applied Optics*, *IEEE PTL/PJ*, *MDPI*, *CLEO/OFC/ECOC*) plus arXiv `physics.optics` (and optional Crossref / Semantic Scholar), supporting `--years 0` all-time queries with desensitized technical keywords only.
 
 ### Six Balanced PIC Subfields (Starter Seed)
 
@@ -68,6 +72,8 @@ All 1,200 starter papers are sourced from 10 major integrated photonics journals
 | **`nonlinear_quantum`** | Kerr/EO microcombs, SHG/OPO, integrated quantum photonics | 200 | 66% | 45.4 | 24 | 39 | 39 | 150 |
 | **`compute_interconnect`** | Optical neural networks, reservoir computing, CPO, packaging | 200 | 70% | 36.6 | 15 | 36 | 36 | 150 |
 | **Total** | **6 Equal Subfields** | **1,200** | **62.3%** | **34.8** | **85** | **228** | **228** | **900** |
+
+> **Corpus Coverage Note**: The 1,200-paper starter seed reflects mainstream PIC journal publication volume and therefore has relatively sparse local coverage of emerging solution-processed gain media (e.g., colloidal quantum dots or halide perovskites). When investigating these material systems, combine local search with `scripts/fetch_openalex.py` and `scripts/pic_web_search.py --years 0`.
 
 ---
 
@@ -112,16 +118,25 @@ python scripts/pic_kb_client.py -t insights -q "LNOI" --no-expand -n 5
 python scripts/pic_kb_client.py --unextracted -c source --sort balanced -n 10
 ```
 
-### 3. Incremental Expansion & All-Time Prior-Art Check
+### 3. Deterministic Photonics Calculations, Incremental Expansion & Prior-Art Check
 
 ```bash
+# Deterministic calculations (Bragg stopband & dilution, EO tuning, gain threshold, cavity FSR/Q)
+python scripts/pic_calc.py bragg --lambda-nm 1550 --neff 1.9 --ng 2.2 --kappa-cm 40 --lg-um 500 --le-um 500
+python scripts/pic_calc.py gain --gamma-gain 0.08 --alpha-db-cm 10 --g-film-cm 40
+
+# Optional polite-pool / API-key environment variables (never hardcoded)
+# export OPENALEX_MAILTO="your-email@institution.edu"
+# export CROSSREF_MAILTO="your-email@institution.edu"
+# export S2_API_KEY="your-semantic-scholar-key"
+
 # Fetch recent top-10 journal metadata and legal OA links for a target category
 python scripts/fetch_openalex.py --category passive --year-from 2024 --limit 20
 
 # Fetch compact legal OA 3-slices on demand (auto-falls back to abstract when closed-access)
 python scripts/fetch_oa_sections.py --category modulator --limit 5 --sort balanced
 
-# Run venue-unrestricted, all-time desensitized prior-art search (generic English terms only)
+# Run venue-unrestricted, all-time desensitized prior-art search (local TTL cache + 429 breaker)
 python scripts/pic_web_search.py "silicon nitride loaded lithium niobate slow light modulator" --years 0 --limit 8
 ```
 
@@ -184,11 +199,12 @@ pic-insight/
 │   └── schema.sql              # SQLite + FTS5 schema and synchronization triggers
 └── scripts/
     ├── init_db.py              # Initialize DB, load .json/.json.gz seed, and rebuild FTS5 indexes
+    ├── pic_calc.py             # Deterministic PIC calculator (bragg, eo, gain, cavity; zero dependencies)
     ├── pic_kb_client.py        # Local FTS5 search (with PIC synonym expansion), stats, and balanced sampling
-    ├── fetch_openalex.py       # Fetch top-10 PIC journal metadata, citations, and legal OA URLs
+    ├── fetch_openalex.py       # Fetch top-10 PIC journal metadata, citations, and legal OA URLs (cached + 429 breaker)
     ├── fetch_oa_sections.py    # On-demand legal OA 3-slice fetcher with automatic abstract fallback
     ├── import_insights.py      # 4-element schema validator and deduplicating importer (.json / .json.gz)
-    ├── pic_web_search.py       # Venue-unrestricted all-time (--years 0) desensitized prior-art checker
+    ├── pic_web_search.py       # Venue-unrestricted all-time (--years 0) prior-art checker (cached + 429 breaker)
     └── ingest_local.py         # Optional user-triggered PDF extractor (first 2 pages + conclusion page)
 ```
 

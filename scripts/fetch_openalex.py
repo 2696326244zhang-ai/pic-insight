@@ -15,8 +15,11 @@ Design guarantees:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import re
+import socket
 import sqlite3
 import sys
 import time
@@ -28,6 +31,7 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DB = ROOT_DIR / "db" / "pic_insight.db"
+DEFAULT_API_CACHE = ROOT_DIR / "cache" / "openalex"
 
 TOP_PIC_JOURNALS = [
     "Nature Photonics",
@@ -237,34 +241,130 @@ CATEGORY_PROFILES = {
     },
 }
 
-USER_AGENT = "pic-insight/1.1 (mailto:pic-insight-research@example.org)"
-OPENALEX_MAILTO = "pic-insight-research@example.org"
+USER_AGENT = "pic-insight/1.3 (+https://github.com/2696326244zhang-ai/pic-insight)"
 MIN_ABSTRACT_CHARS = 120
+DEFAULT_DELAY_S = 0.6
+MAX_SINGLE_WAIT_S = 6.0
+DEFAULT_CACHE_TTL_S = 7 * 24 * 3600
+CIRCUIT_BREAKER_THRESHOLD = 2
 ARXIV_ID_RE = re.compile(r"(?:arxiv\.org/(?:abs|pdf)/|10\.48550/arXiv\.)([0-9]{4}\.[0-9]{4,5}(?:v\d+)?)", re.I)
 
 
-def _http_get(url: str, timeout: int = 30, max_retries: int = 5) -> bytes:
-    last_exc: Exception | None = None
-    for attempt in range(max_retries):
+class FetchSourceError(RuntimeError):
+    def __init__(self, status: str, detail: str) -> None:
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
+
+
+class SourceCircuitBreaker:
+    def __init__(self, threshold: int = CIRCUIT_BREAKER_THRESHOLD) -> None:
+        self.threshold = max(1, threshold)
+        self._counts: dict[str, int] = {}
+        self._open: set[str] = set()
+
+    def is_open(self, source: str) -> bool:
+        return source in self._open
+
+    def record_ok(self, source: str) -> None:
+        self._counts[source] = 0
+
+    def record_429(self, source: str) -> bool:
+        c = self._counts.get(source, 0) + 1
+        self._counts[source] = c
+        if c >= self.threshold:
+            self._open.add(source)
+            return True
+        return False
+
+
+def _parse_retry_after(raw: str | None) -> float | None:
+    if not raw:
+        return None
+    try:
+        return max(0.0, float(raw.strip()))
+    except ValueError:
+        return None
+
+
+def _api_cache_path(cache_dir: Path, source: str, url: str) -> Path:
+    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()[:16]
+    return cache_dir / f"{source}_{digest}.bin"
+
+
+def _http_get(
+    url: str,
+    source: str = "openalex",
+    breaker: SourceCircuitBreaker | None = None,
+    timeout: int = 20,
+    max_retries: int = 2,
+    max_wait_s: float = MAX_SINGLE_WAIT_S,
+    use_cache: bool = True,
+    cache_dir: Path = DEFAULT_API_CACHE,
+    cache_ttl_s: int = DEFAULT_CACHE_TTL_S,
+) -> tuple[bytes, str]:
+    """Fetch URL with TTL cache, bounded Retry-After backoff, and fast 429 circuit breaker.
+
+    Returns (payload_bytes, status) where status is 'cached' or 'ok'.
+    """
+    cpath = _api_cache_path(cache_dir, source, url)
+    if use_cache and cpath.exists():
+        age = time.time() - cpath.stat().st_mtime
+        if cache_ttl_s <= 0 or age <= cache_ttl_s:
+            return cpath.read_bytes(), "cached"
+
+    if breaker is not None and breaker.is_open(source):
+        raise FetchSourceError("rate_limited", f"{source} circuit breaker open after consecutive HTTP 429")
+
+    for attempt in range(max_retries + 1):
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.read()
+                data = resp.read()
+                if breaker is not None:
+                    breaker.record_ok(source)
+                if use_cache:
+                    try:
+                        cpath.parent.mkdir(parents=True, exist_ok=True)
+                        cpath.write_bytes(data)
+                    except Exception:
+                        pass
+                return data, "ok"
         except urllib.error.HTTPError as exc:
-            last_exc = exc
-            if exc.code in (429, 500, 502, 503, 504) and attempt + 1 < max_retries:
-                wait_s = 1.8 * (2 ** attempt)
-                time.sleep(wait_s)
+            if exc.code == 429:
+                tripped = breaker.record_429(source) if breaker is not None else False
+                retry_hdr = exc.headers.get("Retry-After") if exc.headers else None
+                retry_s = _parse_retry_after(retry_hdr)
+                if tripped or attempt >= max_retries:
+                    raise FetchSourceError(
+                        "rate_limited", f"HTTP 429 (Retry-After={retry_hdr or 'none'}, circuit_open={tripped})"
+                    ) from exc
+                wait_s = retry_s if retry_s is not None else (1.5 * (2 ** attempt))
+                time.sleep(min(max(wait_s, 0.2), max_wait_s))
                 continue
-            raise
+            if exc.code in (500, 502, 503, 504):
+                if attempt >= max_retries:
+                    raise FetchSourceError("error", f"HTTP {exc.code} server error") from exc
+                time.sleep(min(1.2 * (2 ** attempt), max_wait_s))
+                continue
+            raise FetchSourceError("error", f"HTTP {exc.code}: {exc.reason}") from exc
+        except (TimeoutError, socket.timeout) as exc:
+            if attempt >= max_retries:
+                raise FetchSourceError("timeout", f"timed out after {timeout}s") from exc
+            time.sleep(min(1.0 * (attempt + 1), max_wait_s))
+        except urllib.error.URLError as exc:
+            if isinstance(exc.reason, (TimeoutError, socket.timeout)):
+                if attempt >= max_retries:
+                    raise FetchSourceError("timeout", f"connection timeout: {exc.reason}") from exc
+                time.sleep(min(1.0 * (attempt + 1), max_wait_s))
+                continue
+            if attempt >= max_retries:
+                raise FetchSourceError("error", f"network error: {exc.reason}") from exc
+            time.sleep(min(1.0 * (attempt + 1), max_wait_s))
         except Exception as exc:
-            last_exc = exc
-            if attempt + 1 < max_retries:
-                time.sleep(1.5 * (attempt + 1))
-                continue
-            raise
-    assert last_exc is not None
-    raise last_exc
+            raise FetchSourceError("error", f"{type(exc).__name__}: {exc}") from exc
+
+    raise FetchSourceError("error", f"{source} exhausted retries")
 
 
 def reconstruct_openalex_abstract(inv_idx: dict | None) -> str:
@@ -434,13 +534,20 @@ def fetch_from_openalex(
     existing_dois: set[str] | None = None,
     existing_titles: set[str] | None = None,
     max_pages_per_query: int = 2,
+    delay_s: float = DEFAULT_DELAY_S,
+    use_cache: bool = True,
+    breaker: SourceCircuitBreaker | None = None,
+    status_out: dict[str, str] | None = None,
 ) -> list[dict]:
     allowed_lower = {j.lower().replace(" & ", " and ") for j in TOP_PIC_JOURNALS}
     queries = [custom_query] if custom_query else CATEGORY_PROFILES[category]["title_queries"]
+    cb = breaker if breaker is not None else SourceCircuitBreaker()
+    mailto = os.environ.get("OPENALEX_MAILTO", "").strip()
 
     results: list[dict] = []
     seen_dois: set[str] = set(existing_dois or set())
     seen_titles: set[str] = set(existing_titles or set())
+    last_status = "ok"
 
     # Pass 1: relevance_score:desc (broad high-purity coverage)
     # Pass 2 (only if still below limit): cited_by_count:desc (captures landmark classics from 2018+)
@@ -449,14 +556,14 @@ def fetch_from_openalex(
         sort_passes.append("cited_by_count:desc")
 
     for sort_order in sort_passes:
-        if len(results) >= limit:
+        if len(results) >= limit or cb.is_open("openalex"):
             break
         pages_this_pass = max_pages_per_query if sort_order == "relevance_score:desc" else 1
         for q in queries:
-            if len(results) >= limit:
+            if len(results) >= limit or cb.is_open("openalex"):
                 break
             for page in range(1, pages_this_pass + 1):
-                if len(results) >= limit:
+                if len(results) >= limit or cb.is_open("openalex"):
                     break
                 flt = f"title.search:{q},from_publication_date:{year_from}-01-01,type:article,has_abstract:true"
                 params = {
@@ -464,12 +571,23 @@ def fetch_from_openalex(
                     "sort": sort_order,
                     "per-page": "200",
                     "page": str(page),
-                    "mailto": OPENALEX_MAILTO,
                 }
+                if mailto:
+                    params["mailto"] = mailto
                 url = "https://api.openalex.org/works?" + urllib.parse.urlencode(params)
                 try:
-                    payload = json.loads(_http_get(url).decode("utf-8"))
+                    raw_bytes, st = _http_get(url, source="openalex", breaker=cb, use_cache=use_cache)
+                    payload = json.loads(raw_bytes.decode("utf-8"))
+                    if st == "cached" and last_status == "ok":
+                        last_status = "cached"
+                    elif st == "ok":
+                        last_status = "ok"
+                except FetchSourceError as exc:
+                    last_status = exc.status
+                    print(f"[WARN] OpenAlex query '{q}' ({sort_order}, p{page}) [{exc.status}]: {exc.detail}", file=sys.stderr)
+                    break
                 except Exception as exc:
+                    last_status = "error"
                     print(f"[WARN] OpenAlex query '{q}' ({sort_order}, p{page}) failed: {exc}", file=sys.stderr)
                     break
                 items = payload.get("results", [])
@@ -523,12 +641,23 @@ def fetch_from_openalex(
                         break
                 if len(items) < 200:
                     break
-                time.sleep(0.45)
+                if delay_s > 0:
+                    time.sleep(delay_s)
 
+    if status_out is not None:
+        status_out["openalex"] = "rate_limited" if cb.is_open("openalex") else last_status
     return results
 
 
-def fetch_from_arxiv(category: str, year_from: int, limit: int, custom_query: str | None = None) -> list[dict]:
+def fetch_from_arxiv(
+    category: str,
+    year_from: int,
+    limit: int,
+    custom_query: str | None = None,
+    use_cache: bool = True,
+    breaker: SourceCircuitBreaker | None = None,
+    status_out: dict[str, str] | None = None,
+) -> list[dict]:
     q_str = custom_query or CATEGORY_PROFILES[category]["title_queries"][0]
     terms = [t for t in q_str.replace(" OR ", " ").split() if t.strip()][:5]
     expr = "cat:physics.optics AND (" + " OR ".join(f"ti:{t}" for t in terms) + ")"
@@ -540,7 +669,22 @@ def fetch_from_arxiv(category: str, year_from: int, limit: int, custom_query: st
         "sortOrder": "descending",
     }
     url = "https://export.arxiv.org/api/query?" + urllib.parse.urlencode(params)
-    root = ET.fromstring(_http_get(url))
+    cb = breaker if breaker is not None else SourceCircuitBreaker()
+    try:
+        raw_bytes, st = _http_get(url, source="arxiv", breaker=cb, use_cache=use_cache)
+        root = ET.fromstring(raw_bytes)
+        if status_out is not None:
+            status_out["arxiv"] = st
+    except FetchSourceError as exc:
+        if status_out is not None:
+            status_out["arxiv"] = exc.status
+        print(f"[WARN] arXiv query failed [{exc.status}]: {exc.detail}", file=sys.stderr)
+        return []
+    except Exception as exc:
+        if status_out is not None:
+            status_out["arxiv"] = "error"
+        print(f"[WARN] arXiv query failed: {exc}", file=sys.stderr)
+        return []
     ns = {"a": "http://www.w3.org/2005/Atom"}
 
     results: list[dict] = []
@@ -606,18 +750,25 @@ def backfill_oa_and_citations(db_path: Path) -> tuple[int, int]:
     doi_list = list(doi_to_id.keys())
     updated = 0
     chunk_size = 45
+    cb = SourceCircuitBreaker()
+    mailto = os.environ.get("OPENALEX_MAILTO", "").strip()
     for idx in range(0, len(doi_list), chunk_size):
+        if cb.is_open("openalex"):
+            print("[WARN] OpenAlex circuit breaker open; stopping backfill early.", file=sys.stderr)
+            break
         chunk = doi_list[idx:idx + chunk_size]
         filter_str = "doi:" + "|".join(f"https://doi.org/{d}" for d in chunk)
         params = {
             "filter": filter_str,
             "per-page": "100",
             "select": "doi,cited_by_count,open_access,best_oa_location,locations",
-            "mailto": OPENALEX_MAILTO,
         }
+        if mailto:
+            params["mailto"] = mailto
         url = "https://api.openalex.org/works?" + urllib.parse.urlencode(params)
         try:
-            payload = json.loads(_http_get(url).decode("utf-8"))
+            raw_bytes, _ = _http_get(url, source="openalex", breaker=cb, use_cache=False)
+            payload = json.loads(raw_bytes.decode("utf-8"))
         except Exception as exc:
             print(f"[WARN] Backfill batch {idx // chunk_size + 1} failed: {exc}", file=sys.stderr)
             continue
@@ -725,6 +876,8 @@ def main() -> None:
     parser.add_argument("--fill-to", type=int, default=None, help="Top up target category until total papers in DB reaches this number")
     parser.add_argument("--max-pages", type=int, default=2, help="Max OpenAlex pages (200/page) per query (default: 2)")
     parser.add_argument("--all-venues", action="store_true", help="Do not restrict OpenAlex results to the top-10 PIC journal list")
+    parser.add_argument("--delay", type=float, default=DEFAULT_DELAY_S, help=f"Pacing delay in seconds between API requests (default: {DEFAULT_DELAY_S})")
+    parser.add_argument("--no-cache", action="store_true", help="Bypass local TTL response cache under cache/openalex/")
     parser.add_argument("--backfill-oa", action="store_true", help="Backfill cited_by_count, is_oa, oa_url on existing DB papers and exit")
     parser.add_argument("--dry-run", action="store_true", help="Print fetched titles without writing to SQLite")
     parser.add_argument("--db", type=Path, default=DEFAULT_DB, help=f"SQLite DB path (default: {DEFAULT_DB})")
@@ -747,6 +900,8 @@ def main() -> None:
             return
 
     collected: list[dict] = []
+    source_status: dict[str, str] = {}
+    breaker = SourceCircuitBreaker()
     if args.source in ("openalex", "both"):
         collected.extend(
             fetch_from_openalex(
@@ -758,6 +913,10 @@ def main() -> None:
                 existing_dois=existing_dois,
                 existing_titles=existing_titles,
                 max_pages_per_query=args.max_pages,
+                delay_s=max(0.0, args.delay),
+                use_cache=not args.no_cache,
+                breaker=breaker,
+                status_out=source_status,
             )
         )
     if args.source in ("arxiv", "both"):
@@ -767,11 +926,15 @@ def main() -> None:
                 year_from=args.year_from,
                 limit=target_new,
                 custom_query=args.query,
+                use_cache=not args.no_cache,
+                breaker=breaker,
+                status_out=source_status,
             )
         )
 
+    status_summary = ", ".join(f"{k}={v}" for k, v in source_status.items()) or "none"
     if args.dry_run:
-        print(f"[DRY-RUN] Fetched {len(collected)} new papers for category={args.category}:")
+        print(f"[DRY-RUN] Fetched {len(collected)} new papers for category={args.category} | sources: {status_summary}")
         for i, p in enumerate(collected, 1):
             print(f"  [{i}] ({p['year']}) {p['venue']} [{p['platform']}] cited={p['cited_by_count']} oa={p['is_oa']}: {p['title']}")
         return
@@ -780,7 +943,7 @@ def main() -> None:
     oa_cnt = sum(1 for p in collected if p["is_oa"] == 1)
     print(
         f"[OK] [{args.category}] Fetched {len(collected)} (OA={oa_cnt}) -> +{ins} inserted, "
-        f"{skp} dup-updated | total_in_cat={existing_cat_cnt + ins} ({args.db})"
+        f"{skp} dup-updated | total_in_cat={existing_cat_cnt + ins} | sources: {status_summary} ({args.db})"
     )
 
 

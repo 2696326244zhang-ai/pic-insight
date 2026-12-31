@@ -42,7 +42,20 @@
 
 ---
 
-## 4. Mode C Hard-Constraint Trigger Rule (≥ 10× Baseline Deviation Audit)
+## 4. Hybrid & Active Gain Media Reference Baselines
+
+> **Core Physical Principle — Photoluminescence (PL) ≠ Net Optical Gain**: Observing strong PL or spontaneous emission enhancement does **not** prove net optical gain. Net modal gain requires population inversion overcoming Auger recombination, trion/free-carrier absorption, and all waveguide/scattering/electrode losses: **Γ<sub>gain</sub> · g<sub>film</sub> > α<sub>total</sub>** (always verify exact unit conversion `1 cm⁻¹ = 4.342945 dB/cm` via `scripts/pic_calc.py gain`).
+
+| Gain Medium System | Typical Pumping Regime | Typical Material Net Gain Order (g<sub>film</sub>) | Typical Integration Route | Primary Failure & Parasitic Bottlenecks |
+| :--- | :--- | :--- | :--- | :--- |
+| **III-V Epitaxial MQW / Epitaxial QD** (InGaAsP, AlGaInAs, InAs/GaAs QD) | **CW Electrical injection** (mature room-temperature lasing) | **~500–2,000 cm<sup>−1</sup>** (MQW material gain; modal gain ~20–80 cm<sup>−1</sup>); QD lower peak gain but high temperature/reflection tolerance | Wafer/die bonding (O<sub>2</sub> plasma / BCB), micro-transfer printing (μTP), butt-coupling / PWB, or selective heteroepitaxy | Thermal impedance over thick BOX; active-passive transition reflection; bonding alignment and wafer-scale yield/cost |
+| **Rare-Earth Doped Waveguides** (Er<sup>3+</sup> / Yb<sup>3+</sup> / Tm<sup>3+</sup> in LNOI, SiN, Al<sub>2</sub>O<sub>3</sub>) | **CW Optical pumping** (980 nm or 1480 nm pump diode) | **~0.5–5 cm<sup>−1</sup>** (~2–20 dB/cm net waveguide gain in cm-scale spirals or high-Q microcavities) | Uniform ion-doped wafer (Er:LNOI), co-sputtering (Er:Al<sub>2</sub>O<sub>3</sub>), or ion implantation | Low gain per unit length (requires low-loss cm-scale waveguides or Q > 10<sup>6</sup> cavities); cooperative upconversion & excited-state absorption (ESA); no native electrical pumping |
+| **Colloidal Quantum Dots (CQD)** (e.g., PbS, CdSe/CdS core-shell) | **Pulsed optical pumping** (ns/fs) typical; CW optical or electrically driven lasing remains highly challenging | **~50–500 cm<sup>−1</sup>** (under strong pulsed optical excitation; film-quality & ligand-dependent) | Spin-coating, dip-coating, inkjet printing, or localized trench/window deposition atop passive PICs | Fast multi-exciton **Auger recombination** (sub-ns to ps); strong electric-field **QCSE & exciton dissociation/quenching** under bias electrodes; ligand conductivity vs. optical scattering loss; photostability & thermal degradation |
+| **Halide Perovskites** (e.g., CsPbBr<sub>3</sub>, MAPbI<sub>3</sub>, quasi-2D) | **Pulsed optical pumping** dominant; CW optical lasing requires strict thermal management; room-temp CW electrical lasing remains unresolved | **~100–1,000 cm<sup>−1</sup>** (under pulsed optical excitation; lower sustained net gain under CW) | Spin-coating, vapor deposition, micro-transfer, or patterned window infiltration atop passive waveguides | **Field-induced ion migration** & phase segregation under DC/RF electric fields; low thermal conductivity (~0.3–0.5 W/m·K) causing self-heating roll-off; moisture/oxygen degradation requiring encapsulation; high refractive index (n ≈ 2.2–2.5) can dilute grating coupling κ or alter single-mode cut-off |
+
+---
+
+## 5. Mode C Hard-Constraint Trigger Rule (≥ 10× Baseline Deviation Audit)
 
 When executing **Mode C (Proposal Quantitative Audit)** or **Mode B (Final Red-Line Check)**, compare every claimed metric in the candidate proposal against the corresponding platform column above:
 

@@ -4,6 +4,18 @@ All notable changes to `pic-insight` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - 2027-01-01
+
+### Added
+- **Seed Corpus Expansion (`1,200 → 1,371` papers)** in [`data/starter_seed.json.gz`](data/starter_seed.json.gz): appended **171 verified, peer-reviewed flagship & foundational PIC journal articles (1994–2025, avg. 291.5 citations, 80.7% legal OA)** across all 6 balanced categories (`source` +28, `modulator` +23, `passive` +41, `detector_sensor` +26, `nonlinear_quantum` +22, `compute_interconnect` +31). Bridges prior starter-seed gaps in multidisciplinary top journals (*Nature*, *Science*, *Nature Communications*, *Nature Photonics*, *Nature Electronics*, *Science Advances*, *PRL*) and pre-2018 landmark papers, raising overall starter-seed average citations from `34.8` to `66.8` and OA share from `62.3%` to `64.6%`. All records were verified via Crossref and OpenAIRE Graph with canonical DOIs, complete abstracts (`>=120` chars), and zero duplicate entries; all existing `papers.id`, `problems.id`, and `insights.id` (`#6`–`#233`) remain strictly preserved so all 228 Atlas anchors stay intact.
+
+### Changed
+- Updated [`README.md`](README.md) and [`README_ZH.md`](README_ZH.md) to `v1.4.1` with updated starter-seed statistics, corpus badges, and Mermaid node counts.
+- Updated [`.github/workflows/ci.yml`](.github/workflows/ci.yml) to assert the expanded seed corpus size (`>= 1,371` papers) alongside zero-dangling Atlas anchor checks (`228/228` unique IDs verified).
+
+### Contributors
+- **hudks** ([@2696326244zhang-ai](https://github.com/2696326244zhang-ai)) & **HORSSITE** ([@Horssite](https://github.com/Horssite)) — `v1.4.1` seed corpus curation & release co-authors.
+
 ## [1.4.0] - 2026-12-31
 
 ### Added

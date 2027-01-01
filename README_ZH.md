@@ -3,12 +3,12 @@
 [English](README.md) | 简体中文
 
 > **集成光子学（PIC）科研方案论证、机制与冲突图谱、结构化文献洞察引擎与脱敏先例查重工具**  
-> 一套面向集成光子学研究者的开源 Agent Skill 与本地 SQLite + FTS5 知识库系统。内置 **1,200 篇主流期刊文献（2018–2026）**、覆盖 **六大均衡子方向** 的 **228 条四要素结构化洞察（含 85 篇合法 OA 章节提取与 143 篇摘要）**，归并沉淀为 **30 张保留条件分歧的跨论文机制与冲突图谱（`data/atlas/`）**，配合工艺与物理基线、确定性光子学核算工具及跨期刊全时段先例查重管线。
+> 一套面向集成光子学研究者的开源 Agent Skill 与本地 SQLite + FTS5 知识库系统。内置 **1,371 篇同行评审期刊文献（1994–2026）**、覆盖 **六大均衡子方向** 的 **228 条四要素结构化洞察（含 85 篇合法 OA 章节提取与 143 篇摘要）**，归并沉淀为 **30 张保留条件分歧的跨论文机制与冲突图谱（`data/atlas/`）**，配合工艺与物理基线、确定性光子学核算工具及跨期刊全时段先例查重管线。
 
-[![Release](https://img.shields.io/badge/release-v1.4-blue.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v1.4.1-blue.svg)](CHANGELOG.md)
 [![CI](https://github.com/2696326244zhang-ai/pic-insight/actions/workflows/ci.yml/badge.svg)](https://github.com/2696326244zhang-ai/pic-insight/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.9%2B%20(stdlib%20core)-brightgreen.svg)](#快速上手)
-[![Corpus](https://img.shields.io/badge/corpus-1%2C200%20papers%20%7C%20228%20insights%20%7C%2030%20atlas%20cards-orange.svg)](#六大方向与公开种子库分布)
+[![Corpus](https://img.shields.io/badge/corpus-1%2C371%20papers%20%7C%20228%20insights%20%7C%2030%20atlas%20cards-orange.svg)](#六大方向与公开种子库分布)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
@@ -22,7 +22,7 @@
 ```mermaid
 flowchart TD
     subgraph KB["1. 公开知识底座（本地 0-Token 检索）"]
-        A1["data/starter_seed.json.gz (1,200 篇文献 / 228 条洞察)"]
+        A1["data/starter_seed.json.gz (1,371 篇文献 / 228 条洞察)"]
         A2["scripts/fetch_openalex.py & fetch_oa_sections.py"]
         A1 --> DB[("db/pic_insight.db (SQLite + FTS5)")]
         A2 --> DB
@@ -50,7 +50,7 @@ flowchart TD
 
 - **机制与冲突图谱（Mechanism & Conflict Atlas，`v1.4`）**：[`data/atlas/`](data/atlas/INDEX.md) 将种子库全部 228 条真实洞察归并浓缩为 1 份轻量总目录（`INDEX.md`）与 6 份分类手册（共 30 张机制卡，每类 5 张）。每张卡片均包含 **Conflict & Divergence Matrix**（显式保留不同路线/条件下的分歧结论与不可外推边界，避免平均化抹平矛盾）、**Cross-Domain Transfer Hooks**（跨方向迁移接口）及经离线 CI 逐一校验的真实数据库锚点 `[#id]`（`0` 悬空引用）。
 - **宏观优先 + 两阶段解耦工作流（`v1.4`）**：模式 B 与自然语言隐式设计流程强制先读取全局图谱（`--atlas index` 及目标+相邻分类手册），再执行单篇 FTS5 细粒度检索，并将 **Stage 1（跨领域机制发散，不因制造流程不便过早否定构想）** 与 **Stage 2（冲突矩阵核查 + `pic_calc.py` 确定性核算 + `foundry_baselines.md` 基线审计 + 物理上界自检 Kill-Switch）** 显式分离；模式 A 遵循三层增量演进规则，通过 `--export-category --since-id` 低成本按批归并更新图谱。
-- **六大方向均衡覆盖**：在 `source`、`modulator`、`passive`、`detector_sensor`、`nonlinear_quantum`、`compute_interconnect` 六大一级分类下各维护 200 篇主流期刊文献与 36–41 条结构化洞察，由数据库覆盖率统计动态识别薄弱方向，不预设单一器件偏好。
+- **六大方向均衡覆盖**：在 `source`、`modulator`、`passive`、`detector_sensor`、`nonlinear_quantum`、`compute_interconnect` 六大一级分类下各维护 222–241 篇同行评审期刊文献与 36–41 条结构化洞察（在 1,200 篇 2018–2026 专业顶刊基础上，新增 171 篇 *Nature*、*Science*、*Nature Communications*、*Nature Photonics*、*Science Advances*、*PRL* 等综合顶刊与奠基经典），由数据库覆盖率统计动态识别薄弱方向，不预设单一器件偏好。
 - **零外部依赖本地检索与领域同义词扩展（`v1.1`）**：核心建库、全文检索、分类筛选与先例查重仅依赖 Python 3.9+ 标准库；内置集成光子学高频同义词词典（如 `TFLN / LNOI / lithium niobate / LiNbO3`、`SiN / Si3N4 / silicon nitride`、`MRR / microring / micro-ring`、`MZM / Mach-Zehnder / MZI` 等），自动展开为语法安全的 FTS5 `OR` 查询，并支持通过 `--no-expand` 切换为精确字面匹配。
 - **确定性光子学核算工具（`v1.3`）**：内置纯标准库脚本 [`scripts/pic_calc.py`](scripts/pic_calc.py)（支持 `--json`），提供 `bragg`（严格区分全阻带与半阻带宽度并计算局域稀释因子 η<sub>local</sub> ≤ 1）、`eo`（Pockels 折射率/波长位移与参考 V<sub>π</sub>L）、`gain`（严格按 `1 cm⁻¹ = 4.342945 dB/cm` 互转并判定正增益裕量）及 `cavity`（FSR、Q 值、线宽与损耗一致性检查）四项核算，消除纯文本心算与单位换算误差。
 - **外部 API 限流治理与降级披露（`v1.3`）**：外部文献脚本（`pic_web_search.py`、`fetch_openalex.py`、`fetch_oa_sections.py`）统一携带合规 `User-Agent`，支持通过环境变量 `OPENALEX_MAILTO`、`CROSSREF_MAILTO`、`S2_API_KEY` 配置礼貌池/密钥（零硬编码），并内置 `--delay` 节流、有界 `Retry-After` 指数退避、连续 `429` 快速熔断、`cache/` 本地 TTL 缓存及结构化源状态汇报（`ok` / `cached` / `rate_limited` / `timeout` / `error`）。
@@ -59,19 +59,19 @@ flowchart TD
 
 ### 六大方向与公开种子库分布
 
-种子库 1,200 篇文献来源于 10 本集成光子学主流期刊（*Nature Photonics*、*Optica*、*Light: Science & Applications*、*Laser & Photonics Reviews*、*ACS Photonics*、*Photonics Research*、*Optics Express*、*Optics Letters*、*Journal of Lightwave Technology*、*Nanophotonics*，2018–2026）：
+种子库 1,371 篇文献由两批公开核验期刊文献构成：① 10 本集成光子学主流专业期刊（*Nature Photonics*、*Optica*、*Light: Science & Applications*、*Laser & Photonics Reviews*、*ACS Photonics*、*Photonics Research*、*Optics Express*、*Optics Letters*、*Journal of Lightwave Technology*、*Nanophotonics*，2018–2026）共 **1,200 篇**；② 经 Crossref 与 OpenAIRE Graph 双源核验的 **171 篇**综合顶刊与领域奠基里程碑文献（1994–2025，平均被引 `291.5`，OA 占比 `80.7%`，涵盖 *Nature*、*Science*、*Nature Communications*、*Nature Photonics*、*Nature Electronics*、*Science Advances*、*Optica*、*PRL* 等）：
 
 | 一级分类 (`category`) | 覆盖范围 | 文献底池 | OA 占比 | 平均被引 | 已读 OA 章节 | 瓶颈 (`problems`) | 结构化洞察 (`insights`) | 待抽取 (`pending`) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`source`** | 片上光源（III-V 混合、稀土掺杂、微腔/外腔/DFB/DBR 激光器） | 200 | 68% | 30.0 | 14 | 37 | 37 | 150 |
-| **`modulator`** | 光调制器（MZM、MRM、EAM、慢光/行波/声光/混合调制器） | 200 | 58% | 32.1 | 12 | 38 | 38 | 150 |
-| **`passive`** | 无源波导与光路调控（光栅/端面耦合、AWG、SWG、弯曲/交叉、光开关） | 200 | 56% | 32.2 | 12 | 41 | 41 | 150 |
-| **`detector_sensor`** | 光电探测与片上传感（高速 Ge/2D/CQD 探测器、片上光谱仪、OPA/LiDAR） | 200 | 55% | 32.6 | 8 | 37 | 37 | 150 |
-| **`nonlinear_quantum`** | 非线性与量子光子学（Kerr/EO 孤子光频梳、SHG/OPO、量子光子芯片） | 200 | 66% | 45.4 | 24 | 39 | 39 | 150 |
-| **`compute_interconnect`** | 光计算、光互连与封装（ONN/SNN/储层计算、CPO、光电协同封装） | 200 | 70% | 36.6 | 15 | 36 | 36 | 150 |
-| **合计** | **六大方向均衡分布** | **1,200** | **62.3%** | **34.8** | **85** | **228** | **228** | **900** |
+| **`source`** | 片上光源（III-V 混合、稀土掺杂、微腔/外腔/DFB/DBR 激光器） | 228 | 70% | 53.9 | 14 | 37 | 37 | 178 |
+| **`modulator`** | 光调制器（MZM、MRM、EAM、慢光/行波/声光/混合调制器） | 223 | 60% | 69.2 | 12 | 38 | 38 | 173 |
+| **`passive`** | 无源波导与光路调控（光栅/端面耦合、AWG、SWG、弯曲/交叉、光开关） | 241 | 58% | 59.3 | 12 | 41 | 41 | 191 |
+| **`detector_sensor`** | 光电探测与片上传感（高速 Ge/2D/CQD 探测器、片上光谱仪、OPA/LiDAR） | 226 | 58% | 59.0 | 8 | 37 | 37 | 176 |
+| **`nonlinear_quantum`** | 非线性与量子光子学（Kerr/EO 孤子光频梳、SHG/OPO、量子光子芯片） | 222 | 69% | 75.9 | 24 | 39 | 39 | 172 |
+| **`compute_interconnect`** | 光计算、光互连与封装（ONN/SNN/储层计算、CPO、光电协同封装） | 231 | 73% | 84.2 | 15 | 36 | 36 | 181 |
+| **合计** | **六大方向均衡分布** | **1,371** | **64.6%** | **66.8** | **85** | **228** | **228** | **1,071** |
 
-> **底池覆盖边界说明**：1,200 篇种子库反映主流集成光子期刊的常规发文分布，对新兴溶液法增益介质（如胶体量子点 CQD、卤化物钙钛矿）的本地沉淀偏稀。开展相关方向调研时，建议结合 `scripts/fetch_openalex.py` 增量补充并配合 `scripts/pic_web_search.py --years 0` 执行跨源检索。
+> **底池覆盖边界说明**：1,371 篇种子库反映主流集成光子与综合顶刊的常规发文分布，对新兴溶液法增益介质（如胶体量子点 CQD、卤化物钙钛矿）的本地沉淀偏稀。开展相关方向调研时，建议结合 `scripts/fetch_openalex.py` 增量补充并配合 `scripts/pic_web_search.py --years 0` 执行跨源检索。
 
 ---
 
@@ -94,7 +94,7 @@ flowchart TD
 git clone https://github.com/2696326244zhang-ai/pic-insight.git
 cd pic-insight
 
-# 一键建表、导入 1,200 篇公开文献底池与 228 条洞察，并重建 FTS5 索引
+# 一键建表、导入 1,371 篇公开文献底池与 228 条洞察，并重建 FTS5 索引
 python scripts/init_db.py --seed data/starter_seed.json.gz
 ```
 
@@ -212,7 +212,7 @@ pic-insight/
 │   │   ├── nonlinear_quantum.md    # NLQ-01..NLQ-05 机制与冲突卡
 │   │   └── compute_interconnect.md # CMP-01..CMP-05 机制与冲突卡
 │   ├── foundry_baselines.md    # SOI / SiN / TFLN / InP 及有源增益介质工艺与物理基线参考表
-│   └── starter_seed.json.gz    # 公开种子库（1,200 篇文献元数据+摘要、228 瓶颈、228 结构化洞察）
+│   └── starter_seed.json.gz    # 公开种子库（1,371 篇文献元数据+摘要、228 瓶颈、228 结构化洞察）
 ├── db/
 │   └── schema.sql              # SQLite + FTS5 数据库表结构与索引触发器
 └── scripts/
@@ -232,4 +232,4 @@ pic-insight/
 
 - 本仓库及公开种子文件 [`data/starter_seed.json.gz`](data/starter_seed.json.gz) **仅包含公开文献元数据（DOI、标题、年份、期刊、被引数、合法 OA 链接）、公开摘要及浓缩后的结构化四要素洞察**，**不存储或分发任何受版权保护的论文 PDF 或完整原文**。
 - `scripts/fetch_oa_sections.py` 严格遵守开放获取合规边界，不绕过任何出版商访问控制或付费墙；非开放获取文献或受限链接一律自动回退至摘要模式并如实标记 `read_depth = "abstract"`。
-- 本项目由 **hudks**（[2696326244zhang-ai/pic-insight](https://github.com/2696326244zhang-ai/pic-insight)）开源维护，采用 [MIT License](LICENSE) 发布。
+- 本项目由 **hudks**（[2696326244zhang-ai/pic-insight](https://github.com/2696326244zhang-ai/pic-insight)）开源维护，并由 **HORSSITE**（[@Horssite](https://github.com/Horssite)）共同参与 `v1.4.1` 种子文献库扩充，采用 [MIT License](LICENSE) 发布。

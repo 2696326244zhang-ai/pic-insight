@@ -137,8 +137,10 @@ jobs:
 
           # Verify every [#id] anchor across data/atlas/*.md exists in seeded insights table
           conn = sqlite3.connect('db/pic_insight.db')
+          paper_cnt = conn.execute('SELECT COUNT(*) FROM papers').fetchone()[0]
           valid_ids = {row[0] for row in conn.execute('SELECT id FROM insights').fetchall()}
           conn.close()
+          assert paper_cnt >= 1371, f'Expected >=1371 seeded papers, got {paper_cnt}'
 
           anchor_re = re.compile(r'\[#(\d+)\]')
           cited_ids = set()

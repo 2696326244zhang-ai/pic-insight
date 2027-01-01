@@ -3,12 +3,12 @@
 English | [简体中文](README_ZH.md)
 
 > **Integrated Photonics (PIC) Research Ideation, Mechanism & Conflict Atlas, Structured Literature Engine & Desensitized Prior-Art Checker**  
-> An open-source Agent Skill and local SQLite + FTS5 knowledge base for integrated photonics research. Ships with a public starter seed of **1,200 journal articles (2018–2026)**, **228 structured four-element insights (85 open-access section extracts + 143 abstracts)** consolidated into a **30-card conflict-preserving Mechanism & Conflict Atlas (`data/atlas/`)** across **6 balanced PIC subfields**, foundry physical baselines, a deterministic calculator, and a venue-unrestricted prior-art verification pipeline.
+> An open-source Agent Skill and local SQLite + FTS5 knowledge base for integrated photonics research. Ships with a public starter seed of **1,371 peer-reviewed journal articles (1994–2026)**, **228 structured four-element insights (85 open-access section extracts + 143 abstracts)** consolidated into a **30-card conflict-preserving Mechanism & Conflict Atlas (`data/atlas/`)** across **6 balanced PIC subfields**, foundry physical baselines, a deterministic calculator, and a venue-unrestricted prior-art verification pipeline.
 
-[![Release](https://img.shields.io/badge/release-v1.4-blue.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v1.4.1-blue.svg)](CHANGELOG.md)
 [![CI](https://github.com/2696326244zhang-ai/pic-insight/actions/workflows/ci.yml/badge.svg)](https://github.com/2696326244zhang-ai/pic-insight/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.9%2B%20(stdlib%20core)-brightgreen.svg)](#quick-start)
-[![Corpus](https://img.shields.io/badge/corpus-1%2C200%20papers%20%7C%20228%20insights%20%7C%2030%20atlas%20cards-orange.svg)](#six-balanced-pic-subfields-starter-seed)
+[![Corpus](https://img.shields.io/badge/corpus-1%2C371%20papers%20%7C%20228%20insights%20%7C%2030%20atlas%20cards-orange.svg)](#six-balanced-pic-subfields-starter-seed)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
@@ -22,7 +22,7 @@ General-purpose LLM workflows in photonic integrated circuits (PIC) frequently s
 ```mermaid
 flowchart TD
     subgraph KB["1. Public Knowledge Base (0-Token Local Query)"]
-        A1["data/starter_seed.json.gz (1,200 Papers / 228 Insights)"]
+        A1["data/starter_seed.json.gz (1,371 Papers / 228 Insights)"]
         A2["scripts/fetch_openalex.py & fetch_oa_sections.py"]
         A1 --> DB[("db/pic_insight.db (SQLite + FTS5)")]
         A2 --> DB
@@ -50,7 +50,7 @@ flowchart TD
 
 - **Mechanism & Conflict Atlas (`v1.4`)**: [`data/atlas/`](data/atlas/INDEX.md) consolidates all 228 grounded seed insights into 1 lightweight global index (`INDEX.md`) and 6 category manuals (30 Mechanism Cards total, 5 per subfield). Every card explicitly preserves conflicting literature results in a structured **Conflict & Divergence Matrix** (rather than averaging contradictions), exposes **Cross-Domain Transfer Hooks**, and cites machine-verified database anchors (`[#id]`) audited offline in CI (`0` dangling IDs).
 - **Macro-First Two-Stage Workflow (`v1.4`)**: Mode B and the implicit natural-language design pipeline retrieve the global Atlas (`--atlas index` and target + adjacent category manuals) before narrow single-paper FTS5 queries, and explicitly decouple **Stage 1 (Cross-Domain Ideation)** from **Stage 2 (Hard-Physics Vetting)** via Conflict Matrices, `pic_calc.py`, `foundry_baselines.md`, and monotonicity-checked Kill-Switches. Mode A follows a three-layer incremental evolution rule using `--export-category --since-id` to avoid per-paper protocol churn.
-- **Six Balanced PIC Subfields**: Equal coverage across `source`, `modulator`, `passive`, `detector_sensor`, `nonlinear_quantum`, and `compute_interconnect` (200 journal papers and 36–41 structured insights per subfield). Research blind spots are identified dynamically from database statistics.
+- **Six Balanced PIC Subfields**: Balanced coverage across `source`, `modulator`, `passive`, `detector_sensor`, `nonlinear_quantum`, and `compute_interconnect` (222–241 peer-reviewed journal papers and 36–41 structured insights per subfield, spanning 2018–2026 core PIC journals plus 171 seminal & flagship multidisciplinary articles from *Nature*, *Science*, *Nature Communications*, *Nature Photonics*, *Science Advances*, *PRL*, etc.). Research blind spots are identified dynamically from database statistics.
 - **Zero-Dependency Local Search & PIC Synonym Expansion (`v1.1`)**: Core indexing, search, and prior-art scripts require only the Python 3.9+ standard library. Built-in PIC synonym groups (`TFLN / LNOI / lithium niobate / LiNbO3`, `SiN / Si3N4 / silicon nitride`, `MRR / microring / micro-ring`, `MZM / Mach-Zehnder / MZI`, etc.) expand automatically into syntax-safe FTS5 `OR` queries (disable with `--no-expand`).
 - **Deterministic Photonics Calculator (`v1.3`)**: [`scripts/pic_calc.py`](scripts/pic_calc.py) (Python stdlib only, `--json` supported) removes LLM arithmetic and unit-conversion errors across four subcommands: `bragg` (explicitly separating full vs. half stopband width and local dilution η<sub>local</sub> ≤ 1), `eo`, `gain` (exact `1 cm⁻¹ = 4.342945 dB/cm` conversion and net modal gain PASS/FAIL), and `cavity` (FSR, Q, linewidth, and loss consistency).
 - **Rate-Limit Governance & Degraded-Source Disclosure (`v1.3`)**: External academic API scripts (`pic_web_search.py`, `fetch_openalex.py`, `fetch_oa_sections.py`) enforce compliant `User-Agent` headers, optional environment variables (`OPENALEX_MAILTO`, `CROSSREF_MAILTO`, `S2_API_KEY`), `--delay` pacing, bounded `Retry-After` backoff, consecutive-429 circuit breaking, local TTL caching under `cache/`, and explicit per-source status reporting (`ok` / `cached` / `rate_limited` / `timeout` / `error`).
@@ -59,19 +59,19 @@ flowchart TD
 
 ### Six Balanced PIC Subfields (Starter Seed)
 
-All 1,200 starter papers are sourced from 10 major integrated photonics journals (*Nature Photonics*, *Optica*, *Light: Science & Applications*, *Laser & Photonics Reviews*, *ACS Photonics*, *Photonics Research*, *Optics Express*, *Optics Letters*, *Journal of Lightwave Technology*, and *Nanophotonics*, 2018–2026):
+The 1,371-paper starter seed combines **1,200 core articles (2018–2026)** from 10 major integrated photonics journals (*Nature Photonics*, *Optica*, *Light: Science & Applications*, *Laser & Photonics Reviews*, *ACS Photonics*, *Photonics Research*, *Optics Express*, *Optics Letters*, *Journal of Lightwave Technology*, and *Nanophotonics*) with **171 seminal & flagship multidisciplinary/PIC journal articles (1994–2025, avg. 291.5 citations, 80.7% OA)** across *Nature*, *Science*, *Nature Communications*, *Nature Photonics*, *Nature Electronics*, *Science Advances*, *Optica*, and *PRL* (verified via Crossref and OpenAIRE Graph):
 
 | Category (`category`) | Scope | Papers | OA Share | Avg. Citations | OA Extracts Read | Problems | Insights | Pending |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`source`** | On-chip lasers & amplifiers (III-V hybrid, rare-earth, DFB/DBR, ECL) | 200 | 68% | 30.0 | 14 | 37 | 37 | 150 |
-| **`modulator`** | Electro-optic, thermo-optic, acousto-optic, and slow-light modulators | 200 | 58% | 32.1 | 12 | 38 | 38 | 150 |
-| **`passive`** | Waveguides, couplers, AWGs, SWGs, bends, crossings, switches | 200 | 56% | 32.2 | 12 | 41 | 41 | 150 |
-| **`detector_sensor`** | Waveguide PDs, on-chip spectrometers, OPAs, LiDAR, biosensors | 200 | 55% | 32.6 | 8 | 37 | 37 | 150 |
-| **`nonlinear_quantum`** | Kerr/EO microcombs, SHG/OPO, integrated quantum photonics | 200 | 66% | 45.4 | 24 | 39 | 39 | 150 |
-| **`compute_interconnect`** | Optical neural networks, reservoir computing, CPO, packaging | 200 | 70% | 36.6 | 15 | 36 | 36 | 150 |
-| **Total** | **6 Equal Subfields** | **1,200** | **62.3%** | **34.8** | **85** | **228** | **228** | **900** |
+| **`source`** | On-chip lasers & amplifiers (III-V hybrid, rare-earth, DFB/DBR, ECL) | 228 | 70% | 53.9 | 14 | 37 | 37 | 178 |
+| **`modulator`** | Electro-optic, thermo-optic, acousto-optic, and slow-light modulators | 223 | 60% | 69.2 | 12 | 38 | 38 | 173 |
+| **`passive`** | Waveguides, couplers, AWGs, SWGs, bends, crossings, switches | 241 | 58% | 59.3 | 12 | 41 | 41 | 191 |
+| **`detector_sensor`** | Waveguide PDs, on-chip spectrometers, OPAs, LiDAR, biosensors | 226 | 58% | 59.0 | 8 | 37 | 37 | 176 |
+| **`nonlinear_quantum`** | Kerr/EO microcombs, SHG/OPO, integrated quantum photonics | 222 | 69% | 75.9 | 24 | 39 | 39 | 172 |
+| **`compute_interconnect`** | Optical neural networks, reservoir computing, CPO, packaging | 231 | 73% | 84.2 | 15 | 36 | 36 | 181 |
+| **Total** | **6 Balanced Subfields** | **1,371** | **64.6%** | **66.8** | **85** | **228** | **228** | **1,071** |
 
-> **Corpus Coverage Note**: The 1,200-paper starter seed reflects mainstream PIC journal publication volume and therefore has relatively sparse local coverage of emerging solution-processed gain media (e.g., colloidal quantum dots or halide perovskites). When investigating these material systems, combine local search with `scripts/fetch_openalex.py` and `scripts/pic_web_search.py --years 0`.
+> **Corpus Coverage Note**: The 1,371-paper starter seed reflects mainstream PIC and flagship multidisciplinary journal publication volume and therefore has relatively sparse local coverage of emerging solution-processed gain media (e.g., colloidal quantum dots or halide perovskites). When investigating these material systems, combine local search with `scripts/fetch_openalex.py` and `scripts/pic_web_search.py --years 0`.
 
 ---
 
@@ -94,7 +94,7 @@ Only **Python 3.9+ standard library** is required for core indexing, search, and
 git clone https://github.com/2696326244zhang-ai/pic-insight.git
 cd pic-insight
 
-# Create tables, load 1,200 papers + 228 structured insights, and rebuild FTS5 indexes
+# Create tables, load 1,371 papers + 228 structured insights, and rebuild FTS5 indexes
 python scripts/init_db.py --seed data/starter_seed.json.gz
 ```
 
@@ -212,7 +212,7 @@ pic-insight/
 │   │   ├── nonlinear_quantum.md    # NLQ-01..NLQ-05 mechanism & conflict cards
 │   │   └── compute_interconnect.md # CMP-01..CMP-05 mechanism & conflict cards
 │   ├── foundry_baselines.md    # SOI / SiN / TFLN / InP + Active Gain physical & process baselines
-│   └── starter_seed.json.gz    # Public starter seed (1,200 papers, 228 problems, 228 insights)
+│   └── starter_seed.json.gz    # Public starter seed (1,371 papers, 228 problems, 228 insights)
 ├── db/
 │   └── schema.sql              # SQLite + FTS5 schema and synchronization triggers
 └── scripts/
@@ -232,4 +232,4 @@ pic-insight/
 
 - This repository and [`data/starter_seed.json.gz`](data/starter_seed.json.gz) store **only public bibliographic metadata (DOI, title, year, venue, citation count, legal OA links), public abstracts, and condensed structured four-element insights**. No copyrighted full-text papers or PDFs are stored or redistributed.
 - `scripts/fetch_oa_sections.py` respects publisher access controls and never bypasses paywalls; closed-access or restricted URLs automatically fall back to abstract-only mode (`read_depth = "abstract"`).
-- Maintained by **hudks** ([2696326244zhang-ai/pic-insight](https://github.com/2696326244zhang-ai/pic-insight)) under the [MIT License](LICENSE).
+- Maintained by **hudks** ([2696326244zhang-ai/pic-insight](https://github.com/2696326244zhang-ai/pic-insight)) with `v1.4.1` corpus contributions by **HORSSITE** ([@Horssite](https://github.com/Horssite)), released under the [MIT License](LICENSE).
